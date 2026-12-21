@@ -108,6 +108,26 @@ test("a db row resolves its table and column names through gamevals", () => {
   assert.ok(tableDescription.values.columns.includes("endstate"));
 });
 
+test("search finds a custom NPC by its display name and id", () => {
+  const id = 50000;
+  CacheDefinitions.registerCustomDefinitions([
+    { kind: "npc", id, baseId: 1, fields: { name: "Theatre Tutor" } },
+  ]);
+  try {
+    const byName = Inspect.search(core, { kind: "npc", text: "Theatre Tutor", limit: 5 });
+    assert.equal(byName[0]?.id, id);
+    assert.equal(byName[0].custom, true);
+    const byId = Inspect.search(core, { kind: "npc", text: String(id), limit: 5 });
+    assert.ok(byId.some((hit) => hit.id === id && hit.custom === true), "a numeric search matches the overlay id");
+    const described = inspect({ kind: "npc", id });
+    assert.equal(described.exists, true);
+    assert.equal(described.name, "Theatre Tutor");
+    assert.equal(described.custom, true);
+  } finally {
+    CacheDefinitions.registerCustomDefinitions([]);
+  }
+});
+
 test("search finds ids by developer name and reports unnamed kinds honestly", () => {
   const loc = CacheDefinitions.getLocId("ent_totems_site_1_base");
   assert.ok(loc !== null);
@@ -655,6 +675,23 @@ test("manager NPC recolours and damage stay on the new ID, leaving its cache bas
     CacheDefinitions.registerCustomDefinitions([]);
     NpcDefinition.invalidateCache(50000);
   }
+});
+
+test("an overlay the editor already owns stays valid when archives raise the NPC count", () => {
+  const row = { kind: "npc", id: 50000, baseId: 1, fields: { name: "Theatre Tutor" } };
+  const definitions = {
+    getBaseCounts: () => ({ npcs: 50033, objects: 100, items: 100 }),
+    getCustomDefinitionOwner: (kind, id) => (kind === "npc" && id === 50000 ? "cache-editor" : undefined),
+    getDefinitionArchiveBundles: () => [{ definitions: [{ kind: "npc", id: 50001 }] }],
+    getCustomItems: () => [],
+    hasDefinition: () => true,
+    getNpc: () => ({ name: "Base" }),
+  };
+  assert.equal(Document.check({ CacheDefinitions: definitions }, { rows: [row] }).ok, true);
+  const taken = { ...definitions, getDefinitionArchiveBundles: () => [{ definitions: [{ kind: "npc", id: 50000 }] }] };
+  assert.match(Document.check({ CacheDefinitions: taken }, { rows: [row] }).problems.join("; "), /definition archive/);
+  const fresh = { ...definitions, getCustomDefinitionOwner: () => undefined };
+  assert.match(Document.check({ CacheDefinitions: fresh }, { rows: [row] }).problems.join("; "), /overlay ids start at 50033/);
 });
 
 test("NPC recolour swaps and chains are rejected before the client applies them sequentially", () => {

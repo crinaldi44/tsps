@@ -207,9 +207,25 @@ client are told it is a Hardcore world. See [hardcore-worlds.md](hardcore-worlds
 the welcome screen. It defaults to `Welcome to <name>!`, using the world name below. The text can use the game's
 `<col=rrggbb>` and `<br>` tags. League worlds show their own league message instead.
 
+`pluginConfig` `"WelcomeScreen:model"` is one of the welcome screen's preset models, drawn on
+both sides of that scroll. Leave it out to keep those slots empty. The world config page lists
+them by name; the saved value is the model id. `"WelcomeScreen:modelLeft"` and
+`"WelcomeScreen:modelRight"` override one side with any cache model id.
+
+Live fills each side with clientscript 233 (`motw_setmodel`): the model, then offset X and Y,
+angles X, Y and Z, zoom, and an animation (`-1` for none). The two sides can differ. The
+matching keys are `WelcomeScreen:leftOffsetX`, `leftOffsetY`, `leftAngleX`, `leftAngleY`,
+`leftAngleZ`, `leftZoom`, `leftAnim`, and the same names with `right`. Omitted camera values
+keep the empty cache slot: offsets and angles 0, zoom 1500, no animation.
+
 ```json
 {
-  "pluginConfig": { "WelcomeScreen:messageOfTheWeek": "Double XP this weekend!<br>Have fun." }
+  "pluginConfig": {
+    "WelcomeScreen:messageOfTheWeek": "Double XP this weekend!<br>Have fun.",
+    "WelcomeScreen:model": 9628,
+    "WelcomeScreen:leftZoom": 390,
+    "WelcomeScreen:rightZoom": 400
+  }
 }
 ```
 
@@ -404,7 +420,24 @@ After changing a plugin's `description` or `config`, run `yarn --cwd server worl
 | --- | --- | --- | --- |
 | `GrandExchange:maxTradeDelay` | number (integer, >= 5000, <= 2147483647) | `3600000` | **Longest offer wait (ms).** Upper limit, in milliseconds, on how long an offer takes to complete. Applies to newly placed offers. |
 | `SkillLevelUp:interruptActions` | boolean | `true` | **Level-ups interrupt actions.** Follows each player's pop-up preference. Turn off to keep skilling and fighting through level-ups: the blocking pop-ups are skipped, chat messages, sounds and graphics stay. |
+| `WelcomeScreen:leftAngleX` | number (integer) | `0` | **Left model angle X.** X angle of the left scroll model, as motw_setmodel sets it. |
+| `WelcomeScreen:leftAngleY` | number (integer) | `0` | **Left model angle Y.** Y angle of the left scroll model, as motw_setmodel sets it. |
+| `WelcomeScreen:leftAngleZ` | number (integer) | `0` | **Left model angle Z.** Z angle of the left scroll model, as motw_setmodel sets it. |
+| `WelcomeScreen:leftAnim` | number (integer, >= -1) | `-1` | **Left model animation.** Sequence played by the left scroll model. -1 is none. |
+| `WelcomeScreen:leftOffsetX` | number (integer) | `0` | **Left model offset X.** Horizontal offset of the left scroll model, as motw_setmodel sets it. |
+| `WelcomeScreen:leftOffsetY` | number (integer) | `0` | **Left model offset Y.** Vertical offset of the left scroll model, as motw_setmodel sets it. |
+| `WelcomeScreen:leftZoom` | number (integer, >= 1) | `1500` | **Left model zoom.** Zoom of the left scroll model. The empty cache slot uses 1500. |
 | `WelcomeScreen:messageOfTheWeek` | string | *Welcome to <world name>!* | **Message of the week.** Text on the scroll at the bottom of the welcome screen. Takes <col=rrggbb> and <br> tags. League worlds show their own message instead. |
+| `WelcomeScreen:model` | enum: `9628` (Bacteria (9628)), `9629` (Virus (9629)), `10221` (Christmas scene (10221)), `10222` (Christmas scene (10222)), `10223` (Santa (10223)), `10224` (Preset pair (10224)), `10225` (Scamming scene (10225)), `10226` (Scamming scene (10226)), `10227` (Scamming scene (10227)), `10228` (Scamming scene (10228)), `10229` (Security scene (10229)), `10230` (Security scene (10230)), `10232` (Security lock (10232)), `10233` (Preset scene (10233)), `10234` (Preset scene (10234)), `11210` (Later preset scene (11210)), `11211` (Later preset scene (11211)), `11212` (Later preset scene (11212)), `46948` (Scroll (46948)) | *None* | **Message of the week model.** Model drawn on both sides of the scroll, unless a side names its own. Leave it on the default to keep those slots empty. |
+| `WelcomeScreen:modelLeft` | number (integer, >= 1, <= 2147483647) | *The shared model* | **Left message of the week model.** Model on the left of the scroll. Any cache model id. Empty uses the shared model. |
+| `WelcomeScreen:modelRight` | number (integer, >= 1, <= 2147483647) | *The shared model* | **Right message of the week model.** Model on the right of the scroll. Any cache model id. Empty uses the shared model. |
+| `WelcomeScreen:rightAngleX` | number (integer) | `0` | **Right model angle X.** X angle of the right scroll model, as motw_setmodel sets it. |
+| `WelcomeScreen:rightAngleY` | number (integer) | `0` | **Right model angle Y.** Y angle of the right scroll model, as motw_setmodel sets it. |
+| `WelcomeScreen:rightAngleZ` | number (integer) | `0` | **Right model angle Z.** Z angle of the right scroll model, as motw_setmodel sets it. |
+| `WelcomeScreen:rightAnim` | number (integer, >= -1) | `-1` | **Right model animation.** Sequence played by the right scroll model. -1 is none. |
+| `WelcomeScreen:rightOffsetX` | number (integer) | `0` | **Right model offset X.** Horizontal offset of the right scroll model, as motw_setmodel sets it. |
+| `WelcomeScreen:rightOffsetY` | number (integer) | `0` | **Right model offset Y.** Vertical offset of the right scroll model, as motw_setmodel sets it. |
+| `WelcomeScreen:rightZoom` | number (integer, >= 1) | `1500` | **Right model zoom.** Zoom of the right scroll model. The empty cache slot uses 1500. |
 
 #### Plugin area `items` (`pluginConfig`)
 
@@ -731,7 +764,7 @@ This table lists bundled plugins that have a description. The world config page 
 | `VengeanceTimer` | Vengeance Timer | interface | yes | Keeps the client's 30-second Vengeance cooldown overlay in sync with the player's cooldown. |
 | `VoiceChat` | VoiceChat | interface | no | Proximity voice chat: signalling between nearby players on the same plane and private area. Voice also needs client support and browser microphone permission. |
 | `WasdCamera` | WasdCamera | interface | yes | Lets web client players turn on WASD camera in All Settings > Controls: W, A, S and D turn the camera like the arrow keys, and Enter opens chat. Off for each player until they turn it on; turn the plugin off to remove the option. |
-| `WelcomeScreen` | WelcomeScreen | interface | yes | Welcome screen at login with the message of the week, an rsps.app banner and a Play button, with the text set by the world's plugin config. |
+| `WelcomeScreen` | WelcomeScreen | interface | yes | Welcome screen at login with the message of the week, optional models beside it, an rsps.app banner and a Play button, set by the world's plugin config. |
 | `WorldMapPlayers` | World Map Players | interface | yes | Gives admins a live dot on the world map for every online player, with bots marked differently, refreshed every few ticks. |
 | `WorldMapPosition` | WorldMapPosition | interface | yes | Keeps the world map's player marker up to date while the map is open, on land or aboard a boat. |
 | `XpReward` | XpReward | interface | yes | The 'Choose the stat you wish to be advanced' interface used by experience lamps, with level and unlock checks before granting the XP. |

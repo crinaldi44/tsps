@@ -10,7 +10,7 @@ import {
     type AssetKind, type AssetListing, type AssetRow,
     type CacheDefinition, type CacheField, type CacheKind, type CacheLink,
     type AnimationBodies, type ExtractDetails, type LibraryEntry, type NpcAnimations, type AnimationRow,
-    formatFieldValue, parseFieldValue, initialOverrides, assetsPath, authoringBase, draftProblems, fieldsPath, inspectPath, kindsPath, labelRef, linksByField, searchPath,
+    formatFieldValue, parseFieldValue, initialOverrides, assetsPath, authoringBase, draftProblems, fieldsPath, inspectPath, kindsPath, labelRef, linksByField, savedOverlay, searchPath,
     hexToPackedHsl, packedHslToHex, supportsModelRecolor,
     isFolderKind, definitionKindOf, folderUpload, canExtract, extractPath, libraryPath, npcAnimationsPath, animationBodiesPath, folderNameOf,
 } from "./CacheEditorModel";
@@ -610,6 +610,41 @@ export function CacheEditor({ client }: { client?: OsrsClient }) {
         });
     }, [kind, kinds, nextId]);
 
+    /** Reopen a saved overlay so its fields can be changed and saved back to the same id. */
+    const editExisting = useCallback(async () => {
+        if (!shown?.custom || !shown.exists) return;
+        if (!authoring) { setError("Editing needs the local authoring service; start the server with CACHE_EDITOR_ENABLED=1"); return; }
+        setError(null);
+        try {
+            const response = await fetch(`${authoring}/definitions`);
+            if (!response.ok) throw new Error(`Could not read authoring document: ${response.status}`);
+            const { row, revision } = savedOverlay(await response.json(), shown.kind, shown.id);
+            const fields = await load(fieldsPath(shown.kind, true));
+            if (!fields?.fields) return;
+            let base: CacheDefinition | null = null;
+            if (row.baseId !== null) {
+                const body = await fetchContent(inspectPath(shown.kind, row.baseId));
+                if (body?.error) throw new Error(body.error);
+                if (!body?.exists) throw new Error(`Base ${shown.kind} ${row.baseId} is not in the cache`);
+                base = body as CacheDefinition;
+            }
+            setEditableFields((fields?.fields ?? []) as CacheField[]);
+            setEditing({
+                kind: row.kind,
+                id: row.id,
+                baseId: row.baseId,
+                base,
+                name: typeof row.fields?.name === "string" ? row.fields.name : shown.name ?? "",
+                overrides: { ...(row.fields ?? {}) },
+                revision,
+            });
+            setTab("values");
+            setStatus(`editing ${row.kind} ${row.id}`);
+        } catch (failure) {
+            setError(String((failure as Error).message ?? failure));
+        }
+    }, [authoring, load, shown]);
+
     const create = useCallback(async () => {
         if (!creating) return;
         if (createIdPending || baseSearching) { setBaseError("Wait for the current lookup to finish."); return; }
@@ -995,6 +1030,7 @@ export function CacheEditor({ client }: { client?: OsrsClient }) {
                         <span className="cache-editor-definition-meta">{shown ? `${shown.kind} · ID ${shown.id}` : "Search the cache or select an entry from the browser."}</span>
                     </div>
                     {editing ? <span className="cache-editor-editing-badge">{editing.baseId !== null ? `Draft · based on ${editing.baseId}` : "New blank draft"}</span> : null}
+                    {shown?.custom && shown.exists && !editing ? <button type="button" className="cache-editor-create-button" style={{ ...styles.input, color: "#caa95e" }} onClick={() => void editExisting()}>Edit</button> : null}
                     {shown && !editing ? <button type="button" className="cache-editor-create-button" style={{ ...styles.input, color: "#caa95e" }} onClick={() => void openCreate(shown.exists ? shown : null)}>+ New based on this</button> : null}
                 </div>
                 {error ? <div className="cache-editor-alert" role="alert">{error}</div> : null}

@@ -29,5 +29,7 @@ module.exports = {
     require("./tob/Books.TheatreOfBlood")(api);
     require("./tob/Residents.TheatreOfBlood")(api);
     require("./tob/Commands.TheatreOfBlood")(api);
+    require("./tob/Layouts.TheatreOfBlood")(api);
+    require("./tob/Tutor.TheatreOfBlood")(api);
   },
 };

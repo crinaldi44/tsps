@@ -1,4 +1,23 @@
 {
   "version": 1,
-  "rows": []
+  "rows": [
+    {
+      "kind": "npc",
+      "id": 50000,
+      "baseId": 15962,
+      "fields": {
+        "name": "Theatre Tutor",
+        "actions": [
+          "Talk-to",
+          "Quick-layout",
+          null,
+          null,
+          null
+        ],
+        "combatLevel": 126,
+        "size": 1
+      }
+    }
+  ],
+  "assets": []
 }

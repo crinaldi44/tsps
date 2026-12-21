@@ -32,6 +32,8 @@ The runes are kept on the player, not on the item. Slot N is two varbits:
 
 **Ours:** the runes only work while a pouch is carried. Losing or destroying the pouch keeps them on the player.
 
+`rune-pouch:load` `{ player, runes: [{ id, amount }], spawn?, loaded }` returns the current pouch runes to the bank, then fills the carried pouch. Without `spawn`, the runes come from the inventory and bank. With `spawn`, the requested amounts are created. Theatre of Blood layouts use the spawn form.
+
 ## Using a rune on the pouch (captured)
 - **No prompt:** the whole stack goes in on the same tick, up to 16,000.
 - **A full slot or a 4th type:** "The pouch can't hold that."

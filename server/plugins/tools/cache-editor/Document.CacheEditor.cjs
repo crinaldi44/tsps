@@ -76,6 +76,31 @@ function sourceConflict(core, row) {
   if (owner !== undefined && owner !== SOURCE) return `${row.kind} ${row.id}: id already belongs to ${owner}`;
 }
 
+/** True when a seasonal archive currently occupies this id. */
+function archivedId(core, kind, id) {
+  for (const bundle of core.CacheDefinitions.getDefinitionArchiveBundles?.() ?? []) {
+    if ((bundle.definitions ?? []).some((row) => row.kind === kind && row.id === id)) return true;
+  }
+  return false;
+}
+
+/**
+ * Overlay ids start at 50000, or above the cache count once the cache itself grows past that.
+ * A seasonal archive raises the reported count above an overlay that was already saved, so an
+ * id this editor already owns stays valid as long as the archive has not taken it.
+ */
+function overlayIdProblem(core, kind, id, total) {
+  const floor = Math.max(OVERLAY_ID_START, total);
+  if (!Number.isInteger(id) || id < OVERLAY_ID_START || id >= 65535) {
+    return `${kind} ${id}: overlay ids start at ${floor} (cache has ${total})`;
+  }
+  if (archivedId(core, kind, id)) return `${kind} ${id}: id already belongs to a definition archive`;
+  if (id >= floor) return null;
+  // Seasonal archives raise the reported count above an overlay saved before they opened.
+  if (core.CacheDefinitions.getCustomDefinitionOwner?.(kind, id) === SOURCE) return null;
+  return `${kind} ${id}: overlay ids start at ${floor} (cache has ${total})`;
+}
+
 /** Everything wrong with one row, as sentences, so a save can refuse with a reason. */
 function auditRow(core, row, seen, known = new Set()) {
   const problems = [];
@@ -88,9 +113,8 @@ function auditRow(core, row, seen, known = new Set()) {
     return [error.message];
   }
   const entry = Fields.KINDS[kind];
-  if (!Number.isInteger(row.id) || row.id < Math.max(OVERLAY_ID_START, total) || row.id >= 65535) {
-    problems.push(`${kind} ${row.id}: overlay ids start at ${Math.max(OVERLAY_ID_START, total)} (cache has ${total})`);
-  }
+  const idProblem = overlayIdProblem(core, kind, row.id, total);
+  if (idProblem) problems.push(idProblem);
   if (kind === "item" && core.CacheDefinitions.getCustomItems?.().some(item => item.id === row.id)) problems.push(`item ${row.id}: id already belongs to custom-items`);
   const conflict = sourceConflict(core, row);
   if (conflict) problems.push(conflict);

@@ -137,7 +137,8 @@ the loopback authoring service, whose port is derived as the content port + 1101
 non-`http:` world.
 
 - **Browser (left):** a kind selector with counts, then name/id search. Rows show `kind id name`, and
-  a `custom` badge for overlay items.
+  a `custom` badge for overlay rows. Search matches a cache entry's gameval name or id, and a custom
+  loc, NPC or item's display name or id.
 - **Inspector (right):** `values`, `links`, `used by`, `transforms`.
   - Every link is a link: clicking `seq 3206` inspects that sequence, with a back arrow over the
     visited trail.
@@ -171,7 +172,8 @@ non-`http:` world.
   with the cache or an earlier overlay. `+ New based on this` starts the same flow with the selected
   entry already chosen.
 - **Editing:** after Create the ordinary tabs open on the new element, and **every value cell is
-  editable in place** — click, type, Enter. Values are parsed by field type (booleans, integers,
+  editable in place** — click, type, Enter. A saved custom loc, NPC or item shows **Edit**, which
+  reopens that overlay on the same id. Values are parsed by field type (booleans, integers,
   arrays as `a, b, c`, strings), overridden cells turn green, and with a base the table is pre-filled
   from it so an override is visible against what it replaces. `Save` writes only the changed fields
   and reports "restart to apply"; `Discard` drops the session.

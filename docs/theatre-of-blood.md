@@ -38,6 +38,8 @@ It is one plugin, `server/plugins/minigames/TheatreOfBlood.plugin.js`, which del
 | `Books.*` | The bosses' books and the bookshelves. |
 | `Entry.*` | The Blood Moon Rises' encounters. It used to be a solo Entry Mode; that path remains only for a save finished under it. |
 | `Commands.*` | Developer commands. |
+| `Layouts.*` | `::toblayouts`: wiki Entry Mode and Example setups. Load spawns the kit. Ironmen are refused. |
+| `Tutor.*` | Theatre Tutor (custom NPC 50000): Talk-to advice, and Quick-layout opens the layouts interface. |
 
 Other files: `plugins/items/AvernicDefender.plugin.js`; the kits' rows in `plugins/items/data/ornament-kits.json`; `combat-achievements:has-task` in `CombatAchievements.plugin.js`.
 
@@ -352,5 +354,6 @@ Over the agent MCP (2026-11-02). No fight was played at full length: every boss 
 | `::tob` | To Ver Sinhaza, by the notice board. |
 | `::tobcomplete` | Completes the room your party has reached, removing its NPCs. Without a boss death, Bloat uses its spawn plus (2, 2) and Verzik uses her phase-three start plus (1, 1). |
 | `::tobroom <room>` | Moves your party to a room (`MAIDEN`, `BLOAT`, `NYLOCAS`, `SOTETSEG`, `XARPUS`, `VERZIK`, `REWARDS`). |
+| `::toblayouts` | Opens the Theatre of Blood layouts. Each box is a wiki setup; Load banks what the player is carrying and spawns the kit. Ironmen cannot use it. The Theatre Tutor's Quick-layout option opens the same interface. |
 
 The Theatre of Blood is also in `::teleports` under Minigames.

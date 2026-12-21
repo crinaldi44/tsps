@@ -85,6 +85,7 @@ function welcomeHarness({ mobile = false, wilderness = false, bot = false, newAc
       sendRootInterface: id => packets.push(['root', id]),
       sendInterfaceFlags: (...args) => packets.push(['flags', ...args]),
       sendString: (text, uid) => packets.push(['text', uid, text]),
+      sendInterfaceRawModel: (uid, modelId) => packets.push(['model', uid, modelId]),
       getVarbit: id => (id === 4084 && orbsHidden ? 1 : 0),
       sendClientScript: (id, ...args) => packets.push(['script', id, ...args]),
       sendUrlOpen() {},
@@ -143,6 +144,57 @@ test('the message of the week scroll takes the world config text', async () => {
   const h = welcomeHarness({ config: { 'WelcomeScreen:messageOfTheWeek': 'Double XP this weekend!' } });
   await Promise.resolve();
   assert.deepEqual(h.packets.find(row => row[0] === 'text'), ['text', (378 << 16) | 6, 'Double XP this weekend!']);
+    assert.equal(h.packets.some(row => row[0] === 'script' && row[1] === 233), false);
+});
+
+test('the welcome scroll draws the world config model on both sides', async () => {
+  const h = welcomeHarness({ config: { 'WelcomeScreen:model': 9628 } });
+  await Promise.resolve();
+  assert.deepEqual(h.packets.filter(row => row[0] === 'script' && row[1] === 233), [
+    ['script', 233, (378 << 16) | 55, 9628, 0, 0, 0, 0, 0, 1500, -1],
+    ['script', 233, (378 << 16) | 56, 9628, 0, 0, 0, 0, 0, 1500, -1],
+  ]);
+});
+
+test('each welcome scroll side takes its own model, camera and animation', async () => {
+  const h = welcomeHarness({ config: {
+    'WelcomeScreen:model': 9628,
+    'WelcomeScreen:modelLeft': 39639,
+    'WelcomeScreen:modelRight': 39639,
+    'WelcomeScreen:leftOffsetX': 2,
+    'WelcomeScreen:leftAngleX': 507,
+    'WelcomeScreen:leftAngleY': 1014,
+    'WelcomeScreen:leftAngleZ': 1026,
+    'WelcomeScreen:leftZoom': 390,
+    'WelcomeScreen:rightAngleX': 513,
+    'WelcomeScreen:rightAngleY': 1026,
+    'WelcomeScreen:rightZoom': 400,
+    'WelcomeScreen:rightAnim': 2715,
+  } });
+  await Promise.resolve();
+  assert.deepEqual(h.packets.filter(row => row[0] === 'script' && row[1] === 233), [
+    ['script', 233, (378 << 16) | 55, 39639, 2, 0, 507, 1014, 1026, 390, -1],
+    ['script', 233, (378 << 16) | 56, 39639, 0, 0, 513, 1026, 0, 400, 2715],
+  ]);
+});
+
+test('a welcome model that is not a model id is left unset', async () => {
+  for (const model of [0, -1, 1.5, '9628', null]) {
+    const h = welcomeHarness({ config: { 'WelcomeScreen:model': model } });
+    await Promise.resolve();
+    assert.equal(h.packets.some(row => row[0] === 'script' && row[1] === 233), false, JSON.stringify(model));
+  }
+});
+
+test('the welcome model dropdown lists the preset scroll models', () => {
+  const decl = require('../plugins/interface/WelcomeScreen.plugin').config['WelcomeScreen:model'];
+  assert.equal(decl.type, 'enum');
+  assert.equal(decl.defaultText, 'None');
+  assert.deepEqual(decl.values.map(row => row.value), [
+    9628, 9629, 10221, 10222, 10223, 10224, 10225, 10226, 10227, 10228,
+    10229, 10230, 10232, 10233, 10234, 11210, 11211, 11212, 46948,
+  ]);
+  assert.equal(new Set(decl.values.map(row => row.label)).size, decl.values.length);
 });
 
 test('new, mobile and Wilderness logins keep the immediate gameframe, and players get the login line', async () => {

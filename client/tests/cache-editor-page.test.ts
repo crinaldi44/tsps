@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {
     authoringBase, draftProblems, draftRow, fieldsPath, inspectPath, kindsPath, linksByField, pickableFields,
-    searchPath, usableKinds, usedByPath, withField, withPickedId,
+    savedOverlay, searchPath, usableKinds, usedByPath, withField, withPickedId,
 } from "../custom/cache-editor/CacheEditorModel";
 
 assert.equal(kindsPath(), "/api/cache-kinds");
@@ -18,6 +18,14 @@ assert.equal(authoringBase(undefined), undefined);
 assert.equal(authoringBase("nonsense"), undefined);
 
 const base = { kind: "loc", id: 1, exists: true, name: "Crate", label: "Loc (object)" };
+const saved = savedOverlay({
+    revision: "rev-1",
+    rows: [{ kind: "npc", id: 50000, baseId: 15962, fields: { name: "Theatre Tutor" } }],
+}, "npc", 50000);
+assert.equal(saved.revision, "rev-1");
+assert.equal(saved.row.baseId, 15962);
+assert.throws(() => savedOverlay({ rows: [] }, "npc", 50000), /not in this editor's document/);
+
 const row = draftRow(base, 1, 63307);
 assert.deepEqual(row, { kind: "loc", id: 63307, baseId: 1, fields: {} });
 assert.deepEqual(draftProblems(row, base, 63307), ["nothing is overridden yet"], "an empty overlay is not a save");

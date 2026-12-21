@@ -109,6 +109,8 @@ export type CacheDefinition = {
         note: string;
     };
     note?: string;
+    /** True when this id is an overlay or a custom item, not a cache definition. */
+    custom?: boolean;
 };
 
 /** One overlay row, optionally based on a cache definition, plus the fields this project overrides. */
@@ -235,6 +237,13 @@ export function authoringBase(contentBase: string | undefined): string | undefin
     } catch {
         return undefined;
     }
+}
+
+/** The saved overlay for an existing custom id, or an error when this editor does not own it. */
+export function savedOverlay(document: { rows?: OverlayRow[]; revision?: string }, kind: string, id: number): { row: OverlayRow; revision?: string } {
+    const row = document.rows?.find((entry) => entry.kind === kind && entry.id === id);
+    if (!row) throw new Error(`${kind} ${id} is a custom definition, but it is not in this editor's document`);
+    return { row, revision: document.revision };
 }
 
 /** A new overlay row from an inspected base definition: only the fields this project owns. */

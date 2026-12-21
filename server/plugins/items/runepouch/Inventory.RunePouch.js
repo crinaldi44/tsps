@@ -115,6 +115,41 @@ module.exports = function attach(api) {
   api.registerSpellRuneSource({ check: checkSpellRunes, consume: consumeSpellRunes });
   api.onCustomEvent("magic:rune-refund", refundSpellRunes);
   api.onCustomEvent("rune-pouch:supply", supplyRunes);
+  api.onCustomEvent("rune-pouch:load", loadPouch);
 };
+
+/**
+ * `rune-pouch:load` { player, runes: [{ id, amount }], spawn?, loaded }.
+ * Current pouch runes go to the bank, then the requested runes are stored.
+ * Without `spawn`, they come from the inventory and bank and a missing rune is left out.
+ * With `spawn`, the requested amounts are created in the pouch.
+ */
+function loadPouch(request) {
+  const player = request?.player;
+  if (!player || !Pouch.findPouch(player)) return;
+  Pouch.slots(player).forEach((entry, slot) => {
+    if (!entry) return;
+    const moved = Pouch.addToBank(player, entry.id, entry.amount);
+    if (moved > 0) Pouch.take(player, slot, moved);
+  });
+  for (const rune of request.runes ?? []) {
+    const id = Number(rune?.id);
+    const wanted = Math.min(Pouch.MAX_AMOUNT, Math.max(0, Math.floor(Number(rune?.amount) || 0)));
+    if (!Pouch.isRune(id) || !(wanted > 0)) continue;
+    if (request.spawn) {
+      Pouch.store(player, id, Math.min(wanted, Pouch.room(player, id)));
+      continue;
+    }
+    let need = Math.min(wanted, Pouch.room(player, id));
+    const fromInventory = Pouch.takeFromInventory(player, id, need);
+    need -= fromInventory;
+    const fromBank = need > 0 ? Pouch.takeFromBank(player, id, need) : 0;
+    Pouch.store(player, id, fromInventory + fromBank);
+  }
+  player.getInventory().refreshItems();
+  Pouch.refreshBank(player);
+  Pouch.sendPouchSlots(player);
+  request.loaded = true;
+}
 
 module.exports._test = { useRuneOnPouch, empty, checkSpellRunes, consumeSpellRunes, refundSpellRunes };

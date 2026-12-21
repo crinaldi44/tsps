@@ -41,6 +41,20 @@ function customItems(core) {
   }
 }
 
+/** Overlay rows from the cache editor and from plugins. Empty when the registry is not loaded. */
+function customDefinitions(core) {
+  try {
+    return core.CacheDefinitions.getCustomDefinitions?.() ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function isCustom(core, kind, id) {
+  if (core.CacheDefinitions.hasCustomDefinition?.(kind, id)) return true;
+  return kind === "item" && id >= CUSTOM_ITEM_RANGE && customItems(core).some((row) => row.id === id);
+}
+
 /** The definition object for a kind, or null when this server has no decoder for it. */
 function definitionOf(core, kind, id) {
   const cache = core.CacheDefinitions;
@@ -124,7 +138,7 @@ function describe(core, { kind, id, player = null, skipUnset = true }) {
     exists: true,
     name: nameOf(core, kind, id),
     label: entry.label,
-    custom: kind === "item" && id >= CUSTOM_ITEM_RANGE ? customItems(core).some((row) => row.id === id) : false,
+    custom: isCustom(core, kind, id),
   };
   if (!definition) {
     out.note = `No ${kind} decoder on this server yet; the id and its name resolve, its fields do not.`;
@@ -191,6 +205,30 @@ function describe(core, { kind, id, player = null, skipUnset = true }) {
   return out;
 }
 
+/** Overlay rows matching a name or id. These ids are not in the cache's gameval map. */
+function customHits(core, kind, numeric, lower) {
+  const hits = [];
+  const seen = new Set();
+  const consider = (id, name) => {
+    if (seen.has(id)) return;
+    const label = name ?? "";
+    if (numeric !== null ? id === numeric : String(label).toLowerCase().includes(lower)) {
+      seen.add(id);
+      hits.push({ kind, id, name: label || null, custom: true });
+    }
+  };
+  if (kind === "npc" || kind === "loc" || kind === "item") {
+    for (const row of customDefinitions(core)) {
+      if (row.kind !== kind) continue;
+      consider(row.id, nameOf(core, kind, row.id) ?? row.fields?.name ?? "");
+    }
+  }
+  if (kind === "item") {
+    for (const row of customItems(core)) consider(row.id, row.objType?.name ?? "");
+  }
+  return hits;
+}
+
 /** Name or id search within one kind, or across every named kind when `kind` is omitted. */
 function search(core, { kind = null, text = "", limit = 20 }) {
   const needle = String(text ?? "").trim();
@@ -198,25 +236,28 @@ function search(core, { kind = null, text = "", limit = 20 }) {
   const numeric = /^\d+$/.test(needle) ? Number(needle) : null;
   const lower = needle.toLowerCase();
   const kinds = kind ? [kindOf(kind) && kind] : Object.keys(KINDS).filter((entry) => KINDS[entry].gameval);
-  const hits = [];
+  const custom = [];
+  const named = [];
   for (const entry of kinds) {
+    custom.push(...customHits(core, entry, numeric, lower));
     const names = namesOf(core, entry) ?? new Map();
     for (const [id, name] of names) {
-      if (hits.length >= limit) break;
       if (numeric !== null ? id === numeric : String(name).toLowerCase().includes(lower)) {
-        hits.push({ kind: entry, id, name });
-      }
-    }
-    if (entry === "item" && hits.length < limit) {
-      for (const row of customItems(core)) {
-        const name = row.objType?.name ?? "";
-        if (numeric !== null ? row.id === numeric : name.toLowerCase().includes(lower)) {
-          hits.push({ kind: "item", id: row.id, name, custom: true });
-        }
+        named.push({ kind: entry, id, name });
       }
     }
   }
-  return hits.slice(0, limit);
+  // Custom rows come first so a display-name match is not dropped behind a full page of gamevals.
+  const hits = [];
+  const seen = new Set();
+  for (const hit of [...custom, ...named]) {
+    const key = `${hit.kind}:${hit.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hits.push(hit);
+    if (hits.length >= limit) break;
+  }
+  return hits;
 }
 
 // Reverse index, built once per loaded cache: target kind -> id -> who points at it.
