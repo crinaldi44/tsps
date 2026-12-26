@@ -1,0 +1,9 @@
+{
+  "item": "Skills/Construction",
+  "note": "2026-12-26, branch cursor/poh-dungeon-oubliette-doors-ace1: dungeon doors stay with Construction. Oak open, close, pick timing and sounds follow rsprox.net 2880, 2881 and 2885; steel-plated and marble doors use that swing, with Wiki pick and force charts and XP. Cage doors follow the oak and bone recordings, refuse the outside tile, and use Wiki cage XP; cage success charts are unpublished. The open cage leaf steps onto the tile the shut door faces and turns one face on. A click walks the opener onto the shut tile, and on the open tick onto that open tile (rsprox.net 2877 ticks 8971-8977 and 11895, 2885 ticks 5021-5030). One room turn draws that door on the east, and it opens east. Tabled: standing in front of a closed dungeon, cage or house door can walk the player onto the shut leaf before it opens, and that approach is the shared wall-door route. Tests: construction-dungeon-doors. Task statuses unchanged.",
+  "implementedIn": [
+    "server/plugins/skills/construction/Dungeon.Construction.js",
+    "server/plugins/objects/Doors.plugin.js",
+    "server/tests/construction-dungeon-doors.test.cjs"
+  ]
+}
