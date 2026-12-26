@@ -12,7 +12,7 @@ module.exports=function registerFellowship({api,stage,advance,held,give,val,play
  const IDRIA=13540,WOOD_IDRIA=13542,THAERISK=13511,AKRISAE=13543,SILIF=13519;
  const MERCENARIES=[13535,13536,13537],SPY=13545,CAPTIVE=13546,OUTSIDER=13555,DRUID=13554;
  // The cell is the barred room x 2988-2990, y 3344-3346, north of its gate at (2988, 3343); its prisoner is Surok from stage 620.
- const SUROK=13548,IN_CELL_Y=3344;
+ const SUROK=13548,IN_CELL_Y=3344,LOCKED_SOUND=2402;
  const TELEORB=29536,SEED=5300,ENRICHED_SEED=29538,ENRICHED_HERB=29530;
  const DYE=6955,LENS=4542,ROSE_LENS=6956,SERUM=29532,SUPER_SERUM=29531,SKETCH=29533;
  const PAPYRUS=970,CHARCOAL=973,COINS=995;
@@ -246,7 +246,20 @@ module.exports=function registerFellowship({api,stage,advance,held,give,val,play
  }
  function inspect({player,objectId,definition}){objectId=definition?.id??objectId;if(!PATCHES.includes(objectId)||stage(player)<250)return false;player.sendMessage(stage(player)>=300?'The enriched snapdragon is ready to harvest.':stage(player)>=280?'The enriched snapdragon is growing.':'A specially prepared herb patch.');return true;}
  function drawers({player,objectId}){if(!DRAWERS.includes(objectId)||stage(player)<250)return false;give(player,PAPYRUS);give(player,CHARCOAL);return true;}
- function cell({player,objectId}){if(objectId!==CELL||stage(player)<220)return false;if(stage(player)<300){player.sendMessage('The gate is securely locked.');return true;}player.moveTo(new Location(2988,player.getLocation().getY()<IN_CELL_Y?IN_CELL_Y:IN_CELL_Y-1,0));return true;}
+ function cell({player,objectId}){
+  const s=stage(player);
+  if(objectId!==CELL||s<220)return false;
+  const outside=player.getLocation().getY()<IN_CELL_Y;
+  // Locked again once the quest is over, with this box and sound: rsprox.net 482 t2806-2808. Whoever is still inside is let out.
+  if(s<300||(s>=900&&outside)){
+   const {DialogueChainBuilder,StatementDialogue,EndDialogue}=api.core;
+   player.getPacketSender().sendSound(LOCKED_SOUND,1,0);
+   player.getDialogueManager().startDialogues(new DialogueChainBuilder().add(new StatementDialogue(0,'The gate is securely locked.')).add(new EndDialogue(1)));
+   return true;
+  }
+  player.moveTo(new Location(2988,outside?IN_CELL_Y:IN_CELL_Y-1,0));
+  return true;
+ }
  // The prisoner is talked to through the bars from (2989, 3343): rsprox.net 482 t2896.
  function reachThroughBars(event){
   if(![CAPTIVE,SUROK].includes(event.npc?.getId?.())||event.npc.getOwner?.()!==event.player)return;
