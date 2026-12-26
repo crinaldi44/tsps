@@ -1,20 +1,19 @@
 "use strict";
 
 const {
-  api, Animation, CacheDefinitions, ChatType, CountdownTask, ForceMovement, GameObject, Graphic, HitDamage, HitMask, Item, ItemDefinition,
-  Location, Misc, PluginManager, Skill, ItemIdentifiers, DialogueChainBuilder, RegionManager, StatementDialogue, Task, TaskManager, World,
+  api, Animation, CacheDefinitions, CountdownTask, ForceMovement, GameObject, Graphic, HitDamage, HitMask, Item, ItemDefinition,
+  Location, Misc, PluginManager, Skill, ItemIdentifiers, DialogueChainBuilder, RegionManager, StatementDialogue, TaskManager, World,
 } = require("./Core.Construction");
 const Ids = require("./Ids.Construction");
 const House = require("./House.Construction");
 const Data = require("./Data.Construction");
 const Palette = require("./Palette.Construction");
 
-// The house dungeon, oubliette and treasure room. Guard, guardian and trap levels and the treasure
-// chest limits are the OSRS Wiki's. Dungeon-door pick and force chances are the Wiki skilling
-// charts; cage pages give the experience and say stronger cages are harder, but they publish no
-// charts, so cage odds stay the previous door-tier mapping. Trap and hazard damage stay ours.
-// Teleport-trap dodge, experience, destination and fail timing follow rsprox.net 2885 and the Wiki
-// Teleport trap page (see docs/construction.md).
+// The house dungeon, oubliette and treasure room. Guard, guardian and trap levels, the treasure
+// chest limits and the door odds are the OSRS Wiki's; the trap and hazard damage and the
+// locked-door messages are not on the Wiki or in captures and are this server's. Teleport-trap
+// dodge, experience, destination and fail timing follow rsprox.net 2885 and the Wiki Teleport trap
+// page (see docs/construction.md).
 
 // Monster furniture is a statue-like loc until challenge or PvP challenge mode is on, then its NPC
 // (same gameval name). Building mode always draws the loc.
@@ -32,51 +31,27 @@ const MONSTER_IDS = new Set(Object.values(MONSTERS));
 const PVP_ATTACK_OPTION = 1;
 const pvpAttackVisible = new WeakMap();
 
-// Doors: closed leaves and their open locs (left, right). Wiki skilling charts are low/high out of
-// 256: oak pick 10-250 (60-250 with a lockpick) and force 10-250, 10 XP; steel-plated 5-125
-// (55-125), 15 XP; marble 2-50 (52-50), 20 XP. Oak open, close and pick are rsprox.net 2880, 2881
-// and 2885. The Wiki says every dungeon door is picked or forced, and the harder doors differ in
-// those chances and that experience, so steel and marble use the oak swing with their own locs.
+// Doors: closed leaves and their open locs (left, right); Wiki odds to pick (no lockpick / with
+// one) and force, interpolated from level 1 to 99, and the experience for a success.
 function openDoors(wood) {
   return [Ids.loc(`poh_dungeon_ldoor_${wood}_open`), Ids.loc(`poh_dungeon_rdoor_${wood}_open`)];
 }
 const DOORS = {
-  OAK_DOOR: { open: openDoors("oak"), pick: [10, 250], lockpick: [60, 250], force: [10, 250], xp: 10, chart: true },
-  STEEL_PLATED_DOOR: { open: openDoors("steel"), pick: [5, 125], lockpick: [55, 125], force: [5, 125], xp: 15, chart: true },
-  MARBLE_DOOR: { open: openDoors("marble"), pick: [2, 50], lockpick: [52, 50], force: [2, 50], xp: 20, chart: true },
+  OAK_DOOR: { open: openDoors("oak"), pick: [4, 98], lockpick: [24, 98], xp: 10 },
+  STEEL_PLATED_DOOR: { open: openDoors("steel"), pick: [2.3, 49.2], lockpick: [21.9, 49.2], xp: 15 },
+  MARBLE_DOOR: { open: openDoors("marble"), pick: [1.17, 19.92], lockpick: [20.7, 19.92], xp: 20 },
 };
-// Oubliette cages. Wiki XP: oak 10, oak and steel 12.5, steel 17.5, spiked 17.5, bone 20.
-// Open sounds are recorded only for oak (67) and bones (48). Cage pages publish no success charts,
-// so the odds stay the previous mapping onto the matching door tier, as percentages.
+// Oubliette cages: their door locs open the same way, as hard as the doors their metal matches.
 function openCage(kind) {
   return Ids.loc(`poh_cage_dungeon_${kind}_door_open`);
 }
 const CAGES = {
-  OAK_CAGE: { open: [openCage("oak")], door: "OAK_DOOR", pick: [4, 98], lockpick: [24, 98], force: [4, 98], xp: 10, sound: 67 },
-  OAK_AND_STEEL_CAGE: { open: [openCage("oak+steel")], door: "STEEL_PLATED_DOOR", pick: [2.3, 49.2], lockpick: [21.9, 49.2], force: [2.3, 49.2], xp: 12.5 },
-  STEEL_CAGE: { open: [openCage("steel")], door: "STEEL_PLATED_DOOR", pick: [2.3, 49.2], lockpick: [21.9, 49.2], force: [2.3, 49.2], xp: 17.5 },
-  SPIKED_CAGE: { open: [openCage("steel+spikes")], door: "MARBLE_DOOR", pick: [1.17, 19.92], lockpick: [20.7, 19.92], force: [1.17, 19.92], xp: 17.5 },
-  BONE_CAGE: { open: [openCage("bones")], door: "MARBLE_DOOR", pick: [1.17, 19.92], lockpick: [20.7, 19.92], force: [1.17, 19.92], xp: 20, sound: 48 },
+  OAK_CAGE: { open: [openCage("oak")], door: "OAK_DOOR" }, OAK_AND_STEEL_CAGE: { open: [openCage("oak+steel")], door: "STEEL_PLATED_DOOR" },
+  STEEL_CAGE: { open: [openCage("steel")], door: "STEEL_PLATED_DOOR" }, SPIKED_CAGE: { open: [openCage("steel+spikes")], door: "MARBLE_DOOR" },
+  BONE_CAGE: { open: [openCage("bones")], door: "MARBLE_DOOR" },
 };
 const LOCKPICK = ItemIdentifiers.LOCKPICK;
 const DOOR_OFFSETS = [[-1, 0], [0, 1], [1, 0], [0, -1]];
-const DOOR_SOUND = 81;
-const PICK_SOUND = 2419;
-const DOOR_PICK_SOUND = 2407;
-const DOOR_PICK_TICKS = 1;
-const CAGE_PICK_TICKS = 4;
-const CAGE_OPEN_TICKS = 2;
-// The open resolves after that tick's movement. The step is taken before the tick's update,
-// and the flag stays if that step is still queued.
-const CAGE_WALK_OUT_TICKS = 2;
-const CAGE_OUTSIDE = "Why do you want to go in there?";
-const OWN_CAGE = "It's your door so you don't need to force the lock.";
-const PICK_ANIMATION = new Animation(Ids.seq("human_picklock_cagedoor"));
-const CAGE_WALL = Ids.loc("inviswall");
-// MovementQueue.IGNORE_CLIPPING_FLAG: the opener's one step out crosses the inviswall, which still blocks everyone else.
-const IGNORE_CLIPPING_FLAG = "movement:ignore-clipping";
-const picking = new WeakSet();
-const walkingOut = new WeakMap();
 
 const TRAPS = new Set(["SPIKE_TRAP", "MAN_TRAP", "TANGLE_VINE", "MARBLE_TRAP", "TELEPORT_TRAP"]);
 const TANGLE_TICKS = 8;
@@ -567,159 +542,36 @@ function roomFloorTiles(house, position) {
 function doorAt(event) {
   const house = House.houseFor(event.player);
   const furniture = house?.getFurnitureAt(event.location, event.objectId, event.object?.getType() ?? 10);
-  if (!furniture) return null;
-  const cage = CAGES[furniture.buildableKey];
-  if (cage) return { house, furniture, door: cage, opens: cage.open, cage: true };
-  const door = DOORS[furniture.buildableKey];
-  return door ? { house, furniture, door, opens: door.open, cage: false } : null;
-}
-
-function cageOutside(player, house, furniture, at) {
-  const leaf = leavesOf(house, furniture, at)[0]?.object;
-  if (!leaf) return false;
-  const [dx, dy] = DOOR_OFFSETS[leaf.getFace()];
-  const here = player.getLocation();
-  return here.getX() === leaf.getLocation().getX() + dx && here.getY() === leaf.getLocation().getY() + dy && here.getZ() === leaf.getLocation().getZ();
-}
-
-function refreshDoorHotspots(house) {
-  if (!house.buildingMode) return;
-  for (const occupant of house.getPlayers()) house.refreshHotspots(occupant, true);
+  const door = furniture && (DOORS[furniture.buildableKey] ?? CAGES[furniture.buildableKey]);
+  return door ? { house, furniture, door: DOORS[door.door] ?? door, opens: door.open } : null;
 }
 
 function plain(location) {
   return { x: location.getX(), y: location.getY(), z: location.getZ() };
 }
 
-function cageDoorId(furniture) {
-  const kind = { OAK_CAGE: "oak", OAK_AND_STEEL_CAGE: "oak+steel", STEEL_CAGE: "steel", SPIKED_CAGE: "steel+spikes", BONE_CAGE: "bones" }[furniture.buildableKey];
-  return kind ? Ids.loc(`poh_cage_dungeon_${kind}_door`) : null;
-}
-
-function closedDoorIds(furniture) {
-  const cage = cageDoorId(furniture);
-  if (cage != null) return new Set([cage]);
-  const wood = doorWood(furniture);
-  return new Set([closedLeafId(wood, "l"), closedLeafId(wood, "r")]);
-}
-
-/** The drawn shut leaves of a door in the room at `at`. Cage bars share the hotspot and stay put. */
+/** The drawn leaves of a door's hotspot in the room at `at`, with their furniture. */
 function leavesOf(house, furniture, at) {
   const room = house.getRoomPositionAt(at);
-  const closed = closedDoorIds(furniture);
   return house.furnitureObjects.map(object => ({ object, furniture: house.getFurnitureAt(plain(object.getLocation()), object.getId(), object.getType()) }))
-    .filter(({ object, furniture: leaf }) => closed.has(object.getId()) && leaf?.hotspotKey === furniture.hotspotKey && sameRoom(house.getRoomPositionAt(plain(object.getLocation())) ?? {}, room));
+    .filter(({ object, furniture: leaf }) => leaf?.hotspotKey === furniture.hotspotKey && sameRoom(house.getRoomPositionAt(plain(object.getLocation())) ?? {}, room));
 }
 
-function closedLeafId(wood, side) {
-  return Ids.loc(`poh_dungeon_${side}door_${wood}`);
-}
-
-function doorWood(furniture) {
-  if (furniture.buildableKey === "STEEL_PLATED_DOOR") return "steel";
-  if (furniture.buildableKey === "MARBLE_DOOR") return "marble";
-  return "oak";
-}
-
-function openDoor(house, furniture, opens, at, walker) {
+function openDoor(house, furniture, opens, at) {
   const state = stateOf(house);
   const room = house.getRoomPositionAt(at);
   const key = `${room.x}:${room.y}:${room.plane}:${furniture.hotspotKey}`;
   if (state.openDoors.has(key)) return;
   const leaves = leavesOf(house, furniture, at);
-  const cage = opens.length === 1;
-  const wood = doorWood(furniture);
-  const opened = [];
-  for (const { object } of leaves) {
+  // Each leaf swings out to its outer hinge, as the house's own doors do.
+  const opened = leaves.map(({ object }, side) => {
     const face = object.getFace();
-    if (cage) {
-      // The open leaf goes to the tile the shut door faces and turns one face on. The unturned
-      // oak door faces north (rsprox.net 2877 tick 8977). A room turned once draws that door on
-      // the east, face 2, so the same step opens east.
-      const [dx, dy] = DOOR_OFFSETS[face];
-      const wall = new GameObject(CAGE_WALL, object.getLocation().clone(), 0, face, house);
-      const leaf = new GameObject(opens[0], object.getLocation().transform(dx, dy), object.getType(), (face + 1) & 3, house);
-      opened.push(wall, leaf);
-      continue;
-    }
     const [dx, dy] = DOOR_OFFSETS[face];
-    const left = object.getId() === closedLeafId(wood, "l");
-    // Recorded north- and south-facing doors: the west leaf opens to rotation 0 and the east
-    // leaf to rotation 2, on the tile the door faces (rsprox.net 2885 ticks 708 and 1651).
-    const swung = leaves.length === 2 && leaves.every(leaf => leaf.object.getLocation().getY() === object.getLocation().getY())
-      ? (object.getLocation().getX() === Math.min(...leaves.map(leaf => leaf.object.getLocation().getX())) ? 0 : 2)
-      : (face + (left ? 1 : 3)) & 3;
-    opened.push(new GameObject(left ? opens[0] : opens[1], object.getLocation().transform(dx, dy), object.getType(), swung, house));
-  }
-  if (cage) for (const leaf of leaves) house.hideDrawnLeaf(leaf.object);
-  else for (const leaf of leaves) house.hideFurniture(leaf.furniture);
-  for (const object of opened) {
-    RegionManager.addObjectClipping(object);
-    house.addExtraObject(object);
-  }
-  const entry = { opened, leaves: leaves.map(leaf => leaf.furniture), cage };
-  state.openDoors.set(key, entry);
-  const sound = cage ? CAGES[furniture.buildableKey]?.sound : DOOR_SOUND;
-  if (sound) for (const occupant of house.getPlayers()) occupant.getPacketSender().sendSound(sound, 0, 0);
-  if (!cage) refreshDoorHotspots(house);
-  if (cage) {
-    walkOutOfCage(walker, leaves[0]?.object, opened);
-    TaskManager.submit(new CountdownTask(house, CAGE_OPEN_TICKS, () => shutDoor(house, key, entry, false)));
-  }
-}
-
-/** The opener walks from the shut tile onto the open leaf (rsprox.net 2877 ticks 8977 and 11895, 2885 tick 5030). */
-function walkOutOfCage(player, door, opened) {
-  if (!player || !door) return;
-  const leaf = opened.find(object => object.getId() !== CAGE_WALL);
-  if (!leaf) return;
-  const here = player.getLocation();
-  const shut = door.getLocation();
-  if (here.getX() !== shut.getX() || here.getY() !== shut.getY() || here.getZ() !== shut.getZ()) return;
-  const dx = leaf.getLocation().getX() - shut.getX();
-  const dy = leaf.getLocation().getY() - shut.getY();
-  if (Math.abs(dx) + Math.abs(dy) !== 1) return;
-  const queue = player.getMovementQueue();
-  if (!queue.getMobility().canMove()) return;
-  // The inviswall on the shut tile blocks an ordinary step. A click opens the door after that
-  // tick's movement, so this step is taken now, before the tick's update shows the open leaf.
-  const previous = player.hasFlag(IGNORE_CLIPPING_FLAG);
-  const token = {};
-  const dest = leaf.getLocation();
-  walkingOut.set(player, { token, previous });
-  player.setFlag(IGNORE_CLIPPING_FLAG, true);
-  queue.reset();
-  queue.walkStep(dx, dy);
-  if (queue.size() > 0) queue.process();
-  let ticks = CAGE_WALK_OUT_TICKS;
-  const task = new Task(1, player, false);
-  task.execute = () => {
-    const state = walkingOut.get(player);
-    if (state?.token !== token) {
-      task.stop();
-      return;
-    }
-    const at = player.getLocation();
-    const across = at.getX() === dest.getX() && at.getY() === dest.getY() && at.getZ() === dest.getZ();
-    if (!player.isRegistered() || player.getHitpoints() <= 0 || across || --ticks <= 0 || queue.size() === 0) {
-      walkingOut.delete(player);
-      if (!state.previous) player.removeFlag(IGNORE_CLIPPING_FLAG);
-      task.stop();
-    }
-  };
-  TaskManager.submit(task);
-}
-
-function shutDoor(house, key, entry, sound) {
-  const state = states.get(house);
-  if (state?.openDoors.get(key) !== entry) return;
-  state.openDoors.delete(key);
-  if (house.isDestroyed?.()) return;
-  for (const object of entry.opened) house.removeExtraObject(object);
-  if (entry.cage) house.redrawFurniture();
-  else for (const leaf of entry.leaves) house.showFurniture(leaf);
-  if (!entry.cage) refreshDoorHotspots(house);
-  if (sound) for (const occupant of house.getPlayers()) occupant.getPacketSender().sendSound(DOOR_SOUND, 0, 0);
+    return new GameObject(opens[Math.min(side, opens.length - 1)], object.getLocation().transform(dx, dy), object.getType(), (face + (side ? 3 : 1)) & 3, house);
+  });
+  for (const leaf of leaves) house.hideFurniture(leaf.furniture);
+  for (const object of opened) house.addExtraObject(object);
+  state.openDoors.set(key, { opened, leaves: leaves.map(leaf => leaf.furniture) });
 }
 
 function closeDoor(event) {
@@ -728,7 +580,9 @@ function closeDoor(event) {
   const state = stateOf(house);
   for (const [key, door] of state.openDoors) {
     if (!door.opened.some(object => object.getId() === event.objectId && object.getLocation().getX() === event.location.x && object.getLocation().getY() === event.location.y)) continue;
-    shutDoor(house, key, door, !door.cage);
+    state.openDoors.delete(key);
+    for (const object of door.opened) house.removeExtraObject(object);
+    for (const leaf of door.leaves) house.showFurniture(leaf);
     return true;
   }
   return false;
@@ -741,19 +595,6 @@ function locked(house, player) {
 function useDoor(event) {
   const found = doorAt(event);
   if (!found) return false;
-  if (found.cage) {
-    if (cageOutside(event.player, found.house, found.furniture, event.location)) {
-      event.player.sendMessage(CAGE_OUTSIDE);
-      return true;
-    }
-    // Owner Open on the door tile during challenge says this (rsprox.net 2885 ticks 5021-5023).
-    if (inChallengeMode(found.house)) {
-      event.player.sendMessage("The door is locked.");
-      return true;
-    }
-    openDoor(found.house, found.furniture, found.opens, event.location, event.player);
-    return true;
-  }
   if (locked(found.house, event.player)) {
     event.player.sendMessage("The door is locked.");
     return true;
@@ -762,81 +603,30 @@ function useDoor(event) {
   return true;
 }
 
-function chance(door, range, level) {
-  level = Math.min(99, level);
-  if (door.chart) {
-    const [low, high] = range;
-    return Math.max(0, Math.min(1, (1 + Math.floor(low * (99 - level) / 98 + high * (level - 1) / 98 + 0.5)) / 256));
-  }
-  const [low, high] = range;
-  return (low + (high - low) * (level - 1) / 98) / 100;
-}
-
-function spam(player, text) {
-  player.getPacketSender().sendTypedMessage(ChatType.SPAM, text);
+function chance([low, high], level) {
+  return (low + (high - low) * (Math.min(99, level) - 1) / 98) / 100;
 }
 
 function breakIn(event, skill) {
   const found = doorAt(event);
   if (!found) return false;
   const player = event.player;
-  if (found.cage && (cageOutside(player, found.house, found.furniture, event.location) || !inChallengeMode(found.house))) {
-    player.sendMessage(CAGE_OUTSIDE);
-    return true;
-  }
-  if (!found.cage && !locked(found.house, player)) {
-    // rsprox.net 2881 ticks 4220, 4362, 4386 and 4390: the line, then the door opens.
+  if (!locked(found.house, player)) {
     player.sendMessage("The door is not locked.");
     openDoor(found.house, found.furniture, found.opens, event.location);
     return true;
   }
-  if (skill !== Skill.THIEVING) {
-    if (found.cage && !isGuest(found.house, player)) {
-      player.sendMessage(OWN_CAGE);
-      openDoor(found.house, found.furniture, found.opens, event.location, player);
-      return true;
-    }
-    const level = player.getSkillManager().getCurrentLevel(skill);
-    // Force fail and success lines are unrecorded.
-    if (Math.random() >= chance(found.door, found.door.force, level)) {
-      player.sendMessage("You fail to force the door open.");
-      return true;
-    }
-    player.getSkillManager().addExperiences(skill, found.door.xp);
-    player.sendMessage("You force the door open.");
-    openDoor(found.house, found.furniture, found.opens, event.location, player);
+  const level = player.getSkillManager().getCurrentLevel(skill);
+  const odds = skill === Skill.THIEVING && player.getInventory().contains(LOCKPICK) ? found.door.lockpick : found.door.pick;
+  const rolled = { player, success: Math.random() < chance(odds, level) };
+  if (skill === Skill.THIEVING) PluginManager.emitCustomEvent("thieving:roll", rolled);
+  if (!rolled.success) {
+    player.sendMessage(skill === Skill.THIEVING ? "You fail to pick the lock." : "You fail to force the door open.");
     return true;
   }
-  if (picking.has(player)) return true;
-  picking.add(player);
-  spam(player, "You attempt to pick the lock...");
-  player.performAnimation(PICK_ANIMATION);
-  const wait = found.cage ? CAGE_PICK_TICKS : DOOR_PICK_TICKS;
-  TaskManager.submit(new CountdownTask(player, wait, () => {
-    picking.delete(player);
-    if (!player.isRegistered() || player.getPrivateArea() !== found.house || found.house.isDestroyed?.()) return;
-    if (found.cage ? !inChallengeMode(found.house) : !locked(found.house, player)) return;
-    const level = player.getSkillManager().getCurrentLevel(Skill.THIEVING);
-    const odds = player.getInventory().contains(LOCKPICK) ? found.door.lockpick : found.door.pick;
-    const rolled = { player, success: Math.random() < chance(found.door, odds, level) };
-    PluginManager.emitCustomEvent("thieving:roll", rolled);
-    if (!rolled.success) {
-      // The fail line is unrecorded.
-      player.sendMessage("You fail to pick the lock.");
-      return;
-    }
-    player.getSkillManager().addExperiences(Skill.THIEVING, found.door.xp);
-    spam(player, "You pick the lock and the door opens.");
-    if (found.cage) {
-      player.getPacketSender().sendSound(PICK_SOUND, 0, 0);
-      player.getPacketSender().sendSound(PICK_SOUND, 0, 0);
-    } else {
-      // rsprox.net 2885 tick 1744 and 2881 tick 4538: 2407 delay 5, then 2419. Open then plays 81.
-      player.getPacketSender().sendSound(DOOR_PICK_SOUND, 0, 5);
-      player.getPacketSender().sendSound(PICK_SOUND, 0, 0);
-    }
-    openDoor(found.house, found.furniture, found.opens, event.location, player);
-  }));
+  player.getSkillManager().addExperiences(skill, found.door.xp);
+  player.sendMessage(skill === Skill.THIEVING ? "You pick the lock." : "You force the door open.");
+  openDoor(found.house, found.furniture, found.opens, event.location);
   return true;
 }
 
