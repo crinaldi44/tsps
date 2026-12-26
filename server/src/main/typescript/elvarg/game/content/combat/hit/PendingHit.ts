@@ -297,7 +297,7 @@ export class PendingHit {
         return this.attackGear?.fightType;
     }
 
-    /** Fixed damage no roll was made for, so "combat hit roll" hooks never saw it (a cannonball, a dynamite blast, a burn). */
+    /** Fixed damage no roll was made for, so "combat hit roll" hooks never saw it (a cannonball, a dynamite blast). Status damage is not included: see isStatusDamage. */
     public isUnrolled(): boolean {
         return this.unrolled;
     }

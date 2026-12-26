@@ -314,8 +314,8 @@ for (const prayer of ["magic", "ranged"]) {
     const blast = f.npc.manipulateHit(new core.PendingHit(f.player, f.npc, method, {
       damage: 3, delay: 0, rollAccuracy: false, experience: false, handleAfterHitEffects: false,
     }));
-    // Unarmed, so a melee blast: 3 through a magic prayer's shield cut (20% off, spent shield: none), nothing against a melee prayer.
-    assert.ok(blast.getTotalDamage() <= 3, "the blast is its own 3, not the attack's +20");
+    // Unarmed, so a melee blast that neither prayer blocks; the spent shield cuts a fifth: 3 lands as 2.
+    assert.equal(blast.getTotalDamage(), 2, "the blast is its own 3 through the shield, not the attack's +20");
     assert.equal(f.fight.launches.get(f.player).length, 1, "the attack still has its entry");
     landLaunched(f, prayer);
   });
