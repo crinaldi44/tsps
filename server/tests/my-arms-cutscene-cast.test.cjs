@@ -75,6 +75,25 @@ test("the roof: the Drunken Dwarf walks up, is knocked away, and the troll child
   assert.deepEqual(CAST.flatMap((id) => owned(f, id)), [], "the cast is gone with the conversation");
 });
 
+// Review of #10619: a player who teleports off the roof while My Arm plants gets no scene where they land; the next talk
+// with My Arm plays it (the test below).
+test("teleporting away during the planting leaves the roof scene for the next talk", async (t) => {
+  const f = h.actor(t, { stage: 240, at: [2829, 3694, 0], items: [DIBBER], done: DONE,
+    attributes: { "my-arms-big-adventure:rake-joke": true, "my-arms-big-adventure:tubers-given": true, [PATCH]: 8 } });
+  inView(f);
+  h.tick(f);
+  const arm = h.core.NPC.ownedBy(f.player).find((npc) => npc.getId() === 8411);
+  assert.ok(arm, "My Arm on the roof");
+  await h.dispatch(f, { type: "inventory_use_on", slot: 0, itemId: DIBBER, target: { kind: "npc", id: arm.getIndex() } });
+  h.tick(f);
+  f.player.moveTo(new h.core.Location(3222, 3218, 0)); // Lumbridge
+  h.ticks(f, 20);
+  assert.ok(!f.player.getDialogueManager().getCurrent(), "no talk opens away from the roof");
+  assert.ok(!h.shown(f));
+  assert.deepEqual(owned(f, 4305), [], "and no dwarf is spawned for an owner who is not there");
+  assert.equal(f.player.getAttribute(PATCH), 9, "the tubers are planted, so the next talk plays the scene");
+});
+
 // A player who left while My Arm was planting has the whole scene, cast included, when they next talk to him; once past
 // it (stage 250) My Arm starts again at "You're worried about that?", after both of the variant's cutscenes.
 test("the roof scene missed during the planting plays with its cast on the next talk", async (t) => {

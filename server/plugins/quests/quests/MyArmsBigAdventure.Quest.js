@@ -1006,6 +1006,11 @@ module.exports = function registerMyArmsBigAdventureQuest(api) {
     const stage = quest.getStage(player);
     Scenes.later(player, job.returnTick, () => {
       if (player.getHitpoints() <= 0 || quest.getStage(player) !== stage || fakePatch(player) !== PATCH_PLANTED) return;
+      // Gone from the roof meanwhile: the scene waits for the next talk with My Arm (selectMyArmVariant, stage 240 planted).
+      const at = player.getLocation();
+      const onRoof = at.getX() >= ROOF_ZONE.minX && at.getX() <= ROOF_ZONE.maxX && at.getY() >= ROOF_ZONE.minY
+        && at.getY() <= ROOF_ZONE.maxY && ROOF_ZONE.levels.includes(at.getZ());
+      if (!onRoof) return;
       if (player.getDialogueManager().getCurrent()) return; // talking to My Arm meanwhile already started it
       play(player, AFTER_PLANTING_VARIANT);
     });
