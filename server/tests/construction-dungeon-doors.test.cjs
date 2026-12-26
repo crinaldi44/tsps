@@ -103,10 +103,10 @@ test("an oak dungeon door opens onto the recorded tiles and faces, then Close sh
   assert.ok(house.furnitureObjects.some((object) => object.getId() === C.getLocId("poh_dungeon_rdoor_oak")));
 });
 
-function cageHouse(t, cage = "OAK_CAGE") {
+function cageHouse(t, cage = "OAK_CAGE", rotation = 0) {
   const owner = player(t);
   const save = Instance.createDefaultHouseSave();
-  save.rooms[0][4][4] = { roomKey: "OUBLIETTE", rotation: 0, furniture: { PRISON: cage } };
+  save.rooms[0][4][4] = { roomKey: "OUBLIETTE", rotation, furniture: { PRISON: cage } };
   owner.p.setAttribute("construction:house", save);
   owner.p.moveTo(new core.Location(2954, 3224, 0));
   owner.p.setNeedsPlacement(false);
@@ -192,6 +192,21 @@ test("a guest pick on a locked oak door opens one tick after the attempt", (t) =
   assert.ok(soundIds(guest).includes(2419));
   assert.ok(soundIds(guest).includes(81));
   assert.ok(house.extraObjects.some((object) => object.getId() === C.getLocId("poh_dungeon_ldoor_oak_open")));
+});
+
+test("a turned oubliette opens its cage door onto the tile the door faces", (t) => {
+  const { owner, house } = cageHouse(t, "BONE_CAGE", 1);
+  const door = house.furnitureObjects.find((object) => object.getId() === C.getLocId("poh_cage_dungeon_bones_door"));
+  assert.ok(door, "the bone cage door is drawn");
+  assert.equal(door.getFace(), 2, "one turn draws the cage door on the east");
+  const shut = door.getLocation();
+  owner.p.moveTo(new core.Location(shut.getX() - 1, shut.getY(), shut.getZ()));
+  click(owner, door, "Open");
+  const open = house.extraObjects.find((object) => object.getId() === C.getLocId("poh_cage_dungeon_bones_door_open"));
+  assert.ok(open, "the cage door swings open");
+  assert.equal(open.getLocation().getX(), shut.getX() + 1);
+  assert.equal(open.getLocation().getY(), shut.getY());
+  assert.equal(open.getFace(), 3);
 });
 
 test("a cage door refuses the outside tile, and the owner forces it during challenge", (t) => {

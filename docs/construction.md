@@ -768,8 +768,11 @@ a blue 0. Ours: at 2 hitpoints it takes 1, as no recording touches at 2.
   2419 twice, then the open sound: oak 67 and 10 XP (2877 ticks 8972-8979), bones 48 and
   20 XP (2885 ticks 5026-5032). The owner forcing a locked cage says "It's your door so you
   don't need to force the lock." and the door opens (2877 ticks 11894-11897). The open leaf
-  leaves `inviswall` on the shut tile and the door shuts two ticks later. Other cage open
-  sounds are unrecorded.
+  leaves `inviswall` on the shut tile, steps onto the tile the shut door faces, turns one face
+  on, and the door shuts two ticks later (2877 tick 8977, north-facing oak door). One room turn
+  draws that door on the east, and the same step opens east. Other cage open sounds are
+  unrecorded. The bones recording's south door is rotation 2 and opens south (2885 tick 5030);
+  a half-turned oubliette here draws its south door as rotation 3.
 - **Oubliette cage Build-in:** the floor sits inside the cage, so the cage's Build-in (op4) opens
   the floor space's build menu (Spikes, Tentacle pool, Flame pit, Rocnar). With a floor built it
   asks "Select an option" / "Remove the contents of the oubliette|Never mind", then the usual

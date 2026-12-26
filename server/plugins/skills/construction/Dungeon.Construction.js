@@ -70,9 +70,6 @@ const CAGE_OUTSIDE = "Why do you want to go in there?";
 const OWN_CAGE = "It's your door so you don't need to force the lock.";
 const PICK_ANIMATION = new Animation(Ids.seq("human_picklock_cagedoor"));
 const CAGE_WALL = Ids.loc("inviswall");
-// Cage doors swing onto the next tile and turn one face on (rsprox.net 2877 ticks 8977 and
-// 2885 tick 5030): face 1 opens north to face 2, face 2 opens south to face 3.
-const CAGE_SWING = { 1: { dx: 0, dy: 1, face: 2 }, 2: { dx: 0, dy: -1, face: 3 } };
 const picking = new WeakSet();
 
 const TRAPS = new Set(["SPIKE_TRAP", "MAN_TRAP", "TANGLE_VINE", "MARBLE_TRAP", "TELEPORT_TRAP"]);
@@ -630,9 +627,12 @@ function openDoor(house, furniture, opens, at) {
   for (const { object } of leaves) {
     const face = object.getFace();
     if (cage) {
-      const swing = CAGE_SWING[face] ?? { dx: DOOR_OFFSETS[face][0], dy: DOOR_OFFSETS[face][1], face: (face + 1) & 3 };
+      // The open leaf goes to the tile the shut door faces and turns one face on. The unturned
+      // oak door faces north (rsprox.net 2877 tick 8977). A room turned once draws that door on
+      // the east, face 2, so the same step opens east.
+      const [dx, dy] = DOOR_OFFSETS[face];
       const wall = new GameObject(CAGE_WALL, object.getLocation().clone(), 0, face, house);
-      const leaf = new GameObject(opens[0], object.getLocation().transform(swing.dx, swing.dy), object.getType(), swing.face, house);
+      const leaf = new GameObject(opens[0], object.getLocation().transform(dx, dy), object.getType(), (face + 1) & 3, house);
       opened.push(wall, leaf);
       continue;
     }
