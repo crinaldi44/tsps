@@ -76,8 +76,8 @@ test("without a group waiter a cold sound still polls", async () => {
 test("background prefetch includes sound effects", () => {
     const info = loadCacheList(loadCacheInfos()).latest;
     assert.deepEqual(getPrefetchIndexIds(info), [
-        IndexType.DAT2.models,
         IndexType.DAT2.animations,
+        IndexType.DAT2.models,
         IndexType.DAT2.soundEffects,
     ]);
 });
