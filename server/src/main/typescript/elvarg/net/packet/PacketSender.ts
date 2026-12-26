@@ -1266,7 +1266,8 @@ export class PacketSender {
    */
   sendTeleportDestination(destination: Location): this {
     const session = this.player.getSession();
-    if (!session.hasNetworkClient()) return this;
+    // Test doubles of the session have only the methods their test looks at.
+    if (!session.hasNetworkClient?.()) return this;
     session.announceMapRegions(destination.getX(), destination.getY());
     session.sendClientPacket(encodePluginMessage("teleport:destination", {
       x: destination.getX(), y: destination.getY(), level: destination.getZ(),

@@ -10,6 +10,14 @@ require.extensions[".glsl"] = (module, file) => { module.exports = fs.readFileSy
 for (const ext of [".png", ".jpg", ".webp"]) require.extensions[ext] = (module, file) => { module.exports = file; };
 const { WebGPURenderer } = require("../render/webgpu/WebGPURenderer");
 const { WebGPUMapSquare } = require("../render/webgpu/WebGPUMapSquare");
+const { ConfigManager } = require("../runelite/client/config/ConfigManager");
+const { PerformanceConfig, PerformanceMode } = require("../game/performance/PerformanceConfig");
+const { initPerformancePolicy } = require("../game/performance/PerformancePolicy");
+{
+    const config = new ConfigManager();
+    config.setConfigValue(PerformanceConfig, "mode", PerformanceMode.HIGH);
+    initPerformancePolicy(config);
+}
 
 // Guidor's gate (#1826): its closed leaves stand at x 3264 (square 51) and its open leaves at
 // x 3262-3263 (square 50). One tick swaps them, but each square rebuilt on its own, so for a
@@ -56,7 +64,7 @@ function rendererFixture() {
     });
     const squares = new Map([["50,53", square(50, 53)], ["51,53", square(51, 53)]]);
     const renderer: any = {
-        mapLoadEpoch: 0, instanceActive: false, mapsToLoad: new Denque(), device: {},
+        mapLoadEpoch: 0, instanceActive: false, mapsToLoad: new Denque(), device: {}, sceneFrameHold: { isHolding: false },
         world: { uploadMapTextures() {} },
         osrsClient: { loadedCache: {}, seqTypeLoader: {} },
         mapManager: { getMap: (x: number, y: number) => squares.get(`${x},${y}`), loadingMapIds: new Set<number>() },
@@ -128,6 +136,41 @@ test("a batch waits for every whole-square upload before applying any of it", as
     renderer.applyReadyMaps(2);
     assert.deepEqual(applied, ["51,53 door"]);
     assert.deepEqual(loaded, ["50,53"]);
+});
+
+test("a batch uploads at once while the last scene is held, and in small steps while one is drawn", (t) => {
+    const MB = 1 << 20;
+    const loaded: string[] = [];
+    t.mock.method(WebGPUMapSquare, "load", (_device: unknown, _world: unknown, data: any) => {
+        loaded.push(`${data.mapX},${data.mapY}`);
+        return { initAnimatedLocs() {} };
+    });
+    // The upload's own time limit must not decide this on a slow machine.
+    t.mock.method(performance, "now", () => 0);
+    const frames = (held: boolean) => {
+        const { renderer } = rendererFixture();
+        renderer.device = { createBuffer: () => ({ destroy() {} }), queue: { writeBuffer() {} } };
+        renderer.sceneFrameHold = { isHolding: held };
+        renderer.mapManager.removeMap = () => {};
+        renderer.mapManager.addMap = () => {};
+        renderer.worldEntityOverlays = new Map();
+        const batch: any = { remaining: 0, ready: [], epoch: 0 };
+        for (const mapX of [50, 51]) batch.ready.push({ batch, locVersion: 0, mapData: {
+            mapX, mapY: 53, vertices: new Uint8Array(6 * MB), indices: new Int32Array(MB / 2),
+        } });
+        for (const queued of batch.ready) renderer.mapsToLoad.push(queued);
+        loaded.length = 0;
+        for (let frame = 1; frame < 50; frame++) {
+            renderer.applyReadyMaps(frame);
+            if (loaded.length > 0) {
+                assert.deepEqual(loaded, ["50,53", "51,53"], "both in one frame");
+                return frame;
+            }
+        }
+        return assert.fail("never applied");
+    };
+    assert.equal(frames(true), 1);
+    assert.equal(frames(false), 4, "8 MB a square, 2 MB a frame");
 });
 
 test("a batch started before a scene reset is dropped", async () => {

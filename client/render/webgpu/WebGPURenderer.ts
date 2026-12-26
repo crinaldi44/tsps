@@ -38,7 +38,7 @@ import type { WorldEntityAnimator } from "../WorldEntityAnimator";
 import { pickSeaPoint, projectDeckToWorld, updateWorldEntityMotion } from "../render/worldEntityMotion";
 import { RoofCutaway } from "../RoofCutaway";
 import { WebGPUMapSquare, type SceneryDrawContext } from "./WebGPUMapSquare";
-import { mapUploadBudget } from "../MapGeometryUpload";
+import { mapUploadBudget, type MapUploadBudget } from "../MapGeometryUpload";
 import { isMapProfileEnabled } from "../render/mapLoadProfile";
 import { fogSettings, resolveFogRange, resolveTerrainCutoff, smoothBandingEnabled } from "../RenderDistancePolicy";
 import { WorldResources } from "./WorldResources";
@@ -845,7 +845,7 @@ export class WebGPURenderer extends GameRenderer<WebGPUMapSquare> {
             if (!queued) break;
             if (queued.batch) {
                 // Its squares go up together, in this frame or a later one.
-                if (!this.applyLocReloadBatch(world, queued.batch, frameCount)) break;
+                if (!this.applyLocReloadBatch(world, queued.batch, frameCount, budget)) break;
                 continue;
             }
             const { mapData } = queued;
@@ -876,7 +876,7 @@ export class WebGPURenderer extends GameRenderer<WebGPUMapSquare> {
      * Applies the batch's squares at the front of the queue in one frame, once every whole-square
      * build among them is uploaded; false while one is still uploading.
      */
-    private applyLocReloadBatch(world: WorldResources, batch: LocReloadBatch, frameCount: number): boolean {
+    private applyLocReloadBatch(world: WorldResources, batch: LocReloadBatch, frameCount: number, budget: MapUploadBudget): boolean {
         const members: QueuedMap[] = [];
         for (let next = this.mapsToLoad.peekAt(0); next?.batch === batch; next = this.mapsToLoad.peekAt(members.length)) {
             members.push(next);
@@ -886,7 +886,7 @@ export class WebGPURenderer extends GameRenderer<WebGPUMapSquare> {
             locVersion === undefined || this.locUpdates.isCurrent(mapData.mapX, mapData.mapY, locVersion));
         let uploaded = true;
         for (const { mapData } of current) {
-            if (!mapData.doorOnly && !mapData.locOnly && !WebGPUMapSquare.prepareLoad(this.device, mapData)) uploaded = false;
+            if (!mapData.doorOnly && !mapData.locOnly && !WebGPUMapSquare.prepareLoad(this.device, mapData, budget)) uploaded = false;
         }
         if (!uploaded) return false;
         for (const queued of members) {
