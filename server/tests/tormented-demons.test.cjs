@@ -251,8 +251,33 @@ function landStored(npc, player, combatType, damages) {
   return hit.total();
 }
 
-test("a burn between an attack's launch and its landing leaves the attack its entry", (t) => {
+/** A real demon, with the shield's hook as its hit modifier, praying `prayer`, and a real player whose elder maul attack is launched at it. */
+function launched(t, prayer) {
   const { Player } = require("../dist/game/entity/impl/player/Player");
+  const npc = core.NPC.create(13599, new Location(4110, 4400, 0));
+  npc.manipulateHit = (hit) => { Shield._test.onHitModify({ npc, hit }); return hit; };
+  t.mock.method(npc, "isRegistered", () => true);
+  const player = new Player(null);
+  Shared.setPrayer(npc, prayer);
+  const fight = Shared.fightOf(npc);
+  // An elder maul attack launched at the unshielded demon: shield spent, +20 on landing.
+  fight.shield = "spent";
+  fight.launches.set(player, [{ cycle: 0, shielded: false, bonus: 20, speed: 6 }]);
+  const damage = [];
+  t.mock.method(npc.getCombat().getHitQueue(), "addPendingDamage", (hits) => damage.push(...hits.map((hit) => hit.getDamage())));
+  t.after(() => core.TaskManager && require("../dist/game/task/TaskManager").TaskManager.cancelTasks(npc));
+  return { npc, player, fight, damage };
+}
+
+/** The melee attack lands: 10 rolled + 20 bonus, the shield already spent. */
+function landLaunched({ npc, player, fight }, prayer) {
+  const hit = fakeHit(player, core.CombatType.MELEE, [10]);
+  Shield._test.onHitModify({ npc, hit });
+  assert.equal(hit.total(), 30, `attack, demon praying ${prayer}`);
+  assert.equal(fight.launches.get(player).length, 0);
+}
+
+function burnBetween(t, prayer) {
   const { TaskManager } = require("../dist/game/task/TaskManager");
   const handlers = new Map();
   require("../plugins/combat/Burns.plugin").register(new Proxy({
@@ -260,26 +285,38 @@ test("a burn between an attack's launch and its landing leaves the attack its en
     onCustomEvent: (name, fn) => handlers.set(name, fn),
     emitCustomEvent: (name, payload) => handlers.get(name)?.(payload),
   }, { get: (object, key) => (key in object ? object[key] : () => {}) }));
-  for (const prayer of ["magic", "ranged"]) {
-    const npc = core.NPC.create(13599, new Location(4110, 4400, 0));
-    npc.manipulateHit = (hit) => { Shield._test.onHitModify({ npc, hit }); return hit; };
-    t.mock.method(npc, "isRegistered", () => true);
-    const player = new Player(null);
-    Shared.setPrayer(npc, prayer);
-    const fight = Shared.fightOf(npc);
-    // An elder maul attack launched at the unshielded demon: shield spent, +20 on landing.
-    fight.shield = "spent";
-    fight.launches.set(player, [{ cycle: 0, shielded: false, bonus: 20, speed: 6 }]);
-    const burns = [];
-    t.mock.method(npc.getCombat().getHitQueue(), "addPendingDamage", (hits) => burns.push(...hits.map((hit) => hit.getDamage())));
-    handlers.get("combat:burn")({ attacker: player, target: npc, damage: 10 });
-    for (let i = 0; i < 5; i++) TaskManager.process();
-    // The burn is ranged: 1 against a magic prayer, a hit of 0 (no splat) against a ranged one; never the attack's +20 (a third of it: 6).
-    assert.deepEqual(burns, prayer === "magic" ? [1] : [], `burn, demon praying ${prayer}`);
-    assert.equal(fight.launches.get(player).length, 1, "the attack still has its entry");
-    // The melee attack lands: 10 rolled + 20 bonus, the shield already spent.
-    assert.equal(landStored(npc, player, core.CombatType.MELEE, [10]), 30, `attack, demon praying ${prayer}`);
-    assert.equal(fight.launches.get(player).length, 0);
-    TaskManager.cancelTasks(npc);
-  }
+  const f = launched(t, prayer);
+  handlers.get("combat:burn")({ attacker: f.player, target: f.npc, damage: 10 });
+  for (let i = 0; i < 5; i++) TaskManager.process();
+  return f;
+}
+
+// The burn is ranged: 1 against a magic prayer, no splat against a ranged one; never the attack's +20 (a third of it: 6).
+test("a burn between an attack's launch and its landing leaves the attack its entry (demon praying magic)", (t) => {
+  const f = burnBetween(t, "magic");
+  assert.deepEqual(f.damage, [1]);
+  assert.equal(f.fight.launches.get(f.player).length, 1, "the attack still has its entry");
+  landLaunched(f, "magic");
 });
+
+test("a burn between an attack's launch and its landing leaves the attack its entry (demon praying ranged)", (t) => {
+  const f = burnBetween(t, "ranged");
+  assert.deepEqual(f.damage, []);
+  assert.equal(f.fight.launches.get(f.player).length, 1, "the attack still has its entry");
+  landLaunched(f, "ranged");
+});
+
+// Dynamite(p) builds its blast as LitDynamite.Firemaking.js does: a fixed damage, no roll, no experience.
+for (const prayer of ["magic", "ranged"]) {
+  test(`a dynamite blast between an attack's launch and its landing leaves the attack its entry (demon praying ${prayer})`, (t) => {
+    const f = launched(t, prayer);
+    const method = core.CombatFactory.getMethod(f.player);
+    const blast = f.npc.manipulateHit(new core.PendingHit(f.player, f.npc, method, {
+      damage: 3, delay: 0, rollAccuracy: false, experience: false, handleAfterHitEffects: false,
+    }));
+    // Unarmed, so a melee blast: 3 through a magic prayer's shield cut (20% off, spent shield: none), nothing against a melee prayer.
+    assert.ok(blast.getTotalDamage() <= 3, "the blast is its own 3, not the attack's +20");
+    assert.equal(f.fight.launches.get(f.player).length, 1, "the attack still has its entry");
+    landLaunched(f, prayer);
+  });
+}

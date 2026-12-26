@@ -158,6 +158,7 @@ export class PendingHit {
     private firedRangedShot: FiredRangedShot | null = null;
     /** See getAttackWeapon; undefined when what was worn could not be read. */
     private attackGear: AttackGear | undefined;
+    private unrolled = false;
 
     constructor(attacker: Mobile, target: Mobile, method: CombatMethod, delayOrConfig?: number | PendingHitConfig, handleAfterHitEffects?: boolean,
         private readonly spellContext: SpellCastContext | null = null) {
@@ -294,6 +295,11 @@ export class PendingHit {
     /** The fight type a player's attack was made with; null for damage that is no weapon's attack, undefined when it isn't known. */
     public getAttackFightType(): any {
         return this.attackGear?.fightType;
+    }
+
+    /** Fixed damage no roll was made for, so "combat hit roll" hooks never saw it (a cannonball, a dynamite blast, a burn). */
+    public isUnrolled(): boolean {
+        return this.unrolled;
     }
 
     public getAttacker(): Mobile {
@@ -611,6 +617,7 @@ export class PendingHit {
         // Scripted follow-up/cannon rolls are authoritative, not another roll of the worn weapon.
         // Player attackers only: an NPC's fixed roll (Duke Sucellus) still meets Ward of Arceuus in rollHitDamage.
         if (hitAmount === 1 && fixedDamage !== undefined && !rollAccuracy && !this.handleAfterHitEffects && this.attacker.isPlayer()) {
+            this.unrolled = true;
             const value = Math.floor(Math.max(0, Math.floor(fixedDamage)) * this.damageMultiplier);
             const damage = new HitDamage(value, value > 0 ? HitMask.RED : HitMask.BLUE);
             this.accurate = damage.getDamage() > 0;
