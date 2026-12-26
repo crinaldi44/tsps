@@ -138,27 +138,37 @@ test("a batch waits for every whole-square upload before applying any of it", as
     assert.deepEqual(loaded, ["50,53"]);
 });
 
-test("a batch uploads at once while the last scene is held, and in small steps while one is drawn", (t) => {
+/** A queued batch of 8 MB squares; `onWrite` runs for each 256 KB chunk copied. */
+function uploadFixture(held: boolean, mapXs: number[], onWrite = () => {}) {
     const MB = 1 << 20;
+    const { renderer } = rendererFixture();
+    renderer.device = { createBuffer: () => ({ destroy() {} }), queue: { writeBuffer: onWrite } };
+    renderer.sceneFrameHold = { isHolding: held };
+    renderer.mapManager.removeMap = () => {};
+    renderer.mapManager.addMap = () => {};
+    renderer.worldEntityOverlays = new Map();
+    const batch: any = { remaining: 0, ready: [], epoch: 0 };
+    for (const mapX of mapXs) renderer.mapsToLoad.push({ batch, locVersion: 0, mapData: {
+        mapX, mapY: 53, vertices: new Uint8Array(6 * MB), indices: new Int32Array(MB / 2),
+    } });
+    return renderer;
+}
+
+function recordLoads(t: any): string[] {
     const loaded: string[] = [];
     t.mock.method(WebGPUMapSquare, "load", (_device: unknown, _world: unknown, data: any) => {
         loaded.push(`${data.mapX},${data.mapY}`);
         return { initAnimatedLocs() {} };
     });
+    return loaded;
+}
+
+test("a batch uploads at once while the last scene is held, and in small steps while one is drawn", (t) => {
+    const loaded = recordLoads(t);
     // The upload's own time limit must not decide this on a slow machine.
     t.mock.method(performance, "now", () => 0);
     const frames = (held: boolean) => {
-        const { renderer } = rendererFixture();
-        renderer.device = { createBuffer: () => ({ destroy() {} }), queue: { writeBuffer() {} } };
-        renderer.sceneFrameHold = { isHolding: held };
-        renderer.mapManager.removeMap = () => {};
-        renderer.mapManager.addMap = () => {};
-        renderer.worldEntityOverlays = new Map();
-        const batch: any = { remaining: 0, ready: [], epoch: 0 };
-        for (const mapX of [50, 51]) batch.ready.push({ batch, locVersion: 0, mapData: {
-            mapX, mapY: 53, vertices: new Uint8Array(6 * MB), indices: new Int32Array(MB / 2),
-        } });
-        for (const queued of batch.ready) renderer.mapsToLoad.push(queued);
+        const renderer = uploadFixture(held, [50, 51]);
         loaded.length = 0;
         for (let frame = 1; frame < 50; frame++) {
             renderer.applyReadyMaps(frame);
@@ -171,6 +181,21 @@ test("a batch uploads at once while the last scene is held, and in small steps w
     };
     assert.equal(frames(true), 1);
     assert.equal(frames(false), 4, "8 MB a square, 2 MB a frame");
+});
+
+test("a large batch spreads its upload over frames, and still appears in one", (t) => {
+    const loaded = recordLoads(t);
+    let now = 0;
+    t.mock.method(performance, "now", () => now);
+    const renderer = uploadFixture(true, [50, 51, 52, 53], () => { now++; });
+    let frame = 0;
+    while (loaded.length === 0 && frame < 50) {
+        const startedAt = now;
+        renderer.applyReadyMaps(++frame);
+        assert.ok(now - startedAt <= 28, `frame ${frame} copied for ${now - startedAt} ms`);
+    }
+    assert.deepEqual(loaded, ["50,53", "51,53", "52,53", "53,53"]);
+    assert.ok(frame > 1);
 });
 
 test("a batch started before a scene reset is dropped", async () => {

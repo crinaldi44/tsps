@@ -845,7 +845,7 @@ export class WebGPURenderer extends GameRenderer<WebGPUMapSquare> {
             if (!queued) break;
             if (queued.batch) {
                 // Its squares go up together, in this frame or a later one.
-                if (!this.applyLocReloadBatch(world, queued.batch, frameCount, budget)) break;
+                if (!this.applyLocReloadBatch(world, queued.batch, frameCount, budget, startedAt)) break;
                 continue;
             }
             const { mapData } = queued;
@@ -876,7 +876,7 @@ export class WebGPURenderer extends GameRenderer<WebGPUMapSquare> {
      * Applies the batch's squares at the front of the queue in one frame, once every whole-square
      * build among them is uploaded; false while one is still uploading.
      */
-    private applyLocReloadBatch(world: WorldResources, batch: LocReloadBatch, frameCount: number, budget: MapUploadBudget): boolean {
+    private applyLocReloadBatch(world: WorldResources, batch: LocReloadBatch, frameCount: number, budget: MapUploadBudget, startedAt: number): boolean {
         const members: QueuedMap[] = [];
         for (let next = this.mapsToLoad.peekAt(0); next?.batch === batch; next = this.mapsToLoad.peekAt(members.length)) {
             members.push(next);
@@ -886,6 +886,11 @@ export class WebGPURenderer extends GameRenderer<WebGPUMapSquare> {
             locVersion === undefined || this.locUpdates.isCurrent(mapData.mapX, mapData.mapY, locVersion));
         let uploaded = true;
         for (const { mapData } of current) {
+            // The rest go on next frame, or a large batch would make one very long frame.
+            if (performance.now() - startedAt > budget.applyMs) {
+                uploaded = false;
+                break;
+            }
             if (!mapData.doorOnly && !mapData.locOnly && !WebGPUMapSquare.prepareLoad(this.device, mapData, budget)) uploaded = false;
         }
         if (!uploaded) return false;
