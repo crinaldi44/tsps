@@ -33,7 +33,7 @@
  */
 const Common = require("./Common.LeagueTasks");
 const Complete = require("./Complete.LeagueTasks");
-const { attackWeaponId } = require("../../combat/effects/AttackWeapon");
+const { attackWeaponId, landsTooLate } = require("../../combat/effects/AttackWeapon");
 
 const LEVEL_KINDS = new Set(["level", "any-level", "total-level", "base-level", "combat-level"]);
 const CA_KINDS = new Set(["ca-tier", "ca-count", "ca-points", "ca-bosses", "ca-boss"]);
@@ -364,6 +364,7 @@ function blowFor(npc, player) {
 function combatHitResolved({ attacker, target, hit }) {
   if (!attacker || !target) return;
   if (attacker.isPlayer?.() && target.isNpc?.()) {
+    if (landsTooLate(hit, target)) return;
     const player = attacker.getAsPlayer();
     let byPlayer = lastHits.get(target);
     if (!byPlayer) lastHits.set(target, (byPlayer = new WeakMap()));

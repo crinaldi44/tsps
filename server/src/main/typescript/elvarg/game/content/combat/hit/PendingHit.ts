@@ -53,6 +53,8 @@ type PendingHitConfig = {
      * worn when it is built.
      */
     derivedFrom?: PendingHit;
+    /** Not made with what is worn (a cannonball, a shield's blast): it names no weapon. Status damage never does. */
+    noWeapon?: boolean;
     /** Later splats cannot roll accuracy when the first splat missed. */
     requireFirstAccurate?: boolean;
     rollAccuracy?: boolean;
@@ -174,9 +176,8 @@ export class PendingHit {
             };
             const config = typeof delayOrConfig === "object" ? delayOrConfig : null;
             const worn = equipment?.get?.(Equipment.WEAPON_SLOT);
-            // Damage that is no weapon's own attack (a cannonball, a burn) names none, unless it follows from a hit.
             if (config?.derivedFrom) this.attackGear = config.derivedFrom.attackGear;
-            else if (config?.statusDamage === true || config?.experience === false) this.attackGear = { weapon: null, fightType: null };
+            else if (config?.noWeapon === true || config?.statusDamage === true) this.attackGear = { weapon: null, fightType: null };
             else if (typeof equipment?.getItems === "function" && (!worn || typeof worn.clone === "function")) {
                 this.attackGear = { weapon: copy(Equipment.WEAPON_SLOT), fightType: player.getFightType?.() ?? null };
             }

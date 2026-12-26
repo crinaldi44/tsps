@@ -20,7 +20,7 @@
 
 const Shared = require("./Shared.TormentedDemons");
 const { isDemonbaneHit } = require("../../combat/effects/Demonbane.EquipmentEffects");
-const { attackWeaponName } = require("../../combat/effects/AttackWeapon");
+const { attackWeaponName, isLingering } = require("../../combat/effects/AttackWeapon");
 
 const { SEQ, SPOT, SOUND, PRAYER_SWAP_DAMAGE, PRAYER_SWAP_STALL, DEFENCELESS_TICKS, SHIELD_DAMAGE_PERCENT, UNSHIELDED_ATTACK_SPEED } = Shared;
 
@@ -64,8 +64,9 @@ function unshieldedBonus(player, combatType, speed = usualSpeed(player)) {
   return speed > 4 ? speed * speed - 16 : 0;
 }
 
+/** The shield takes nothing off demonbane and abyssal weapons' hits, nor off a burn (rsprox 227/1756: burns of 1). */
 function pierces(hit, player) {
-  return isDemonbaneHit(hit, player) || attackWeaponName(hit, player).startsWith("abyssal");
+  return isLingering(hit) || isDemonbaneHit(hit, player) || attackWeaponName(hit, player).startsWith("abyssal");
 }
 
 /** The shield drops: on the tick after the first attack, and after every fire bomb. */

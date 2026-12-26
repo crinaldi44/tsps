@@ -15,6 +15,18 @@ function attackWeapon(hit, player = hit?.getAttacker?.()) {
   return worn && worn.isValid?.() !== false ? worn : null;
 }
 
+/** Damage an earlier attack left behind (a burn, a bleed), not an attack or a further hit of one. */
+function isLingering(hit) {
+  return hit?.isStatusDamage?.() === true && !hit.getAttackWeapon?.();
+}
+
+/** Whether the target is dead before the hit lands: the damage queued ahead of it takes its last hitpoints. */
+function landsTooLate(hit, target) {
+  if (!hit?.getHits) return false;
+  const ahead = Number(target?.getCombat?.()?.getHitQueue?.()?.getDamageAheadOf?.(hit)) || 0;
+  return ahead > 0 && ahead >= Number(target.getHitpoints?.());
+}
+
 /** Its id, -1 for none. */
 function attackWeaponId(hit, player) {
   return Number(attackWeapon(hit, player)?.getId?.() ?? -1);
@@ -37,4 +49,4 @@ function attackBonusType(hit, player = hit?.getAttacker?.()) {
   return (recorded === undefined ? player?.getFightType?.() : recorded)?.getBonusType?.();
 }
 
-module.exports = { attackWeaponId, attackWeaponName, attackBonusType };
+module.exports = { attackWeaponId, attackWeaponName, attackBonusType, isLingering, landsTooLate };

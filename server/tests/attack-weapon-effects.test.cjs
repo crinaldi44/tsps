@@ -77,7 +77,7 @@ test("Arclight's hit puts an awake altar out; damage that is no weapon's attack 
   assert.equal(lands(altar, attack(altar, I.ARCLIGHT)), HITPOINTS);
 
   altar = awakeAltar();
-  const cannonball = attack(altar, I.ARCLIGHT, { ranged: true, experience: false, handleAfterHitEffects: false });
+  const cannonball = attack(altar, I.ARCLIGHT, { ranged: true, experience: false, noWeapon: true, handleAfterHitEffects: false });
   assert.equal(cannonball.getAttackWeapon(), null);
   PM.emitNpcHitModify(altar, cannonball);
   assert.equal(cannonball.getTotalDamage(), 10, "a cannonball fired with Arclight in hand");
@@ -113,6 +113,27 @@ test("a demonbane attack goes through a tormented demon's fire shield, another l
     Demons.setPrayer(npc, "magic");
     assert.equal(lands(npc, attack(npc, weapon)), damage);
   }
+});
+
+test("a burn keeps its damage through a tormented demon's fire shield, whatever is worn", () => {
+  const Demons = require("../plugins/bosses/tormenteddemons/Shared.TormentedDemons");
+  for (const weapon of [I.ARCLIGHT, I.TWISTED_BOW]) for (const damage of [1, 3]) {
+    const npc = monster([...Array(20).keys()].map((n) => 13595 + n).find((id) => Demons.isDemon(core.NPC.create(id, new core.Location(3224, 3218, 0)))));
+    Demons.setPrayer(npc, "magic");
+    const burn = attack(npc, weapon, { damage, experience: false, statusDamage: true, handleAfterHitEffects: false });
+    PM.emitNpcHitModify(npc, burn);
+    assert.equal(burn.getTotalDamage(), damage);
+  }
+});
+
+test("Skotizo's last hit is the one that takes his last hitpoints, not damage landing after it", () => {
+  const npc = monster(core.NpcIdentifiers.MAN);
+  const stats = {};
+  npc.__skotizoLair = { fight: { altarOf: () => null, boss: npc, player, stopped: false, stats } };
+  core.CombatFactory.executeHit(attack(npc, I.CHINCHOMPA_3, { ranged: true, damage: HITPOINTS, handleAfterHitEffects: false }));
+  assert.equal(stats.lastHitChinchompa, true);
+  PM.emitNpcHitModify(npc, attack(npc, I.CHINCHOMPA_3, { damage: 1, statusDamage: true }));
+  assert.equal(stats.lastHitChinchompa, true);
 });
 
 test("a spear's stab does full damage to the Corporeal Beast, another weapon's hit half", () => {
