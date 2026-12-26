@@ -179,6 +179,16 @@ test("a wandering servant stays in built rooms of a house with a garden", (t) =>
   t.after(() => { NPCMovementCoordinator.WANDER_CHANCE = previous; });
   const { house } = gardenHouse(t);
   const npc = servantOf(house);
+  const garden = builtRooms(house).find(room => house.getRoom(room)?.roomKey === "GARDEN");
+  assert.ok(garden);
+  const corner = house.roomCorner(garden);
+  let stand = null;
+  for (let dx = 2; dx < 6 && !stand; dx++) for (let dy = 2; dy < 6 && !stand; dy++) {
+    const tile = new core.Location(corner.getX() + dx, corner.getY() + dy, corner.getZ());
+    if (!core.RegionManager.blocked(tile, house)) stand = tile;
+  }
+  assert.ok(stand, "the garden has an open tile away from its edge");
+  npc.moveTo(stand);
   const seen = new Set();
   let before = npc.getLocation().clone();
   for (let tick = 0; tick < 400; tick++) {
