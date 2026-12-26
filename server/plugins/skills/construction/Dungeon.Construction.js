@@ -1,7 +1,7 @@
 "use strict";
 
 const {
-  api, Animation, CacheDefinitions, CountdownTask, ForceMovement, GameObject, Graphic, HitDamage, HitMask, Item, ItemDefinition,
+  api, Animation, CacheDefinitions, ChatType, CountdownTask, ForceMovement, GameObject, Graphic, HitDamage, HitMask, Item, ItemDefinition,
   Location, Misc, PluginManager, Skill, ItemIdentifiers, DialogueChainBuilder, RegionManager, StatementDialogue, TaskManager, World,
 } = require("./Core.Construction");
 const Ids = require("./Ids.Construction");
@@ -52,6 +52,16 @@ const CAGES = {
 };
 const LOCKPICK = ItemIdentifiers.LOCKPICK;
 const DOOR_OFFSETS = [[-1, 0], [0, 1], [1, 0], [0, -1]];
+const DOOR_SOUND = 81;
+const PICK_SOUND = 2419;
+const PICK_TICKS = 4;
+const CAGE_OPEN_TICKS = 2;
+const PICK_ANIMATION = new Animation(Ids.seq("human_picklock_cagedoor"));
+const CAGE_WALL = Ids.loc("inviswall");
+// Cage doors swing onto the next tile and turn one face on (rsprox.net 2877 ticks 8977 and
+// 2885 tick 5030): face 1 opens north to face 2, face 2 opens south to face 3.
+const CAGE_SWING = { 1: { dx: 0, dy: 1, face: 2 }, 2: { dx: 0, dy: -1, face: 3 } };
+const picking = new WeakSet();
 
 const TRAPS = new Set(["SPIKE_TRAP", "MAN_TRAP", "TANGLE_VINE", "MARBLE_TRAP", "TELEPORT_TRAP"]);
 const TANGLE_TICKS = 8;
@@ -550,11 +560,34 @@ function plain(location) {
   return { x: location.getX(), y: location.getY(), z: location.getZ() };
 }
 
-/** The drawn leaves of a door's hotspot in the room at `at`, with their furniture. */
+function cageDoorId(furniture) {
+  const kind = { OAK_CAGE: "oak", OAK_AND_STEEL_CAGE: "oak+steel", STEEL_CAGE: "steel", SPIKED_CAGE: "steel+spikes", BONE_CAGE: "bones" }[furniture.buildableKey];
+  return kind ? Ids.loc(`poh_cage_dungeon_${kind}_door`) : null;
+}
+
+function closedDoorIds(furniture) {
+  const cage = cageDoorId(furniture);
+  if (cage != null) return new Set([cage]);
+  const wood = doorWood(furniture);
+  return new Set([closedLeafId(wood, "l"), closedLeafId(wood, "r")]);
+}
+
+/** The drawn shut leaves of a door in the room at `at`. Cage bars share the hotspot and stay put. */
 function leavesOf(house, furniture, at) {
   const room = house.getRoomPositionAt(at);
+  const closed = closedDoorIds(furniture);
   return house.furnitureObjects.map(object => ({ object, furniture: house.getFurnitureAt(plain(object.getLocation()), object.getId(), object.getType()) }))
-    .filter(({ object, furniture: leaf }) => leaf?.hotspotKey === furniture.hotspotKey && sameRoom(house.getRoomPositionAt(plain(object.getLocation())) ?? {}, room));
+    .filter(({ object, furniture: leaf }) => closed.has(object.getId()) && leaf?.hotspotKey === furniture.hotspotKey && sameRoom(house.getRoomPositionAt(plain(object.getLocation())) ?? {}, room));
+}
+
+function closedLeafId(wood, side) {
+  return Ids.loc(`poh_dungeon_${side}door_${wood}`);
+}
+
+function doorWood(furniture) {
+  if (furniture.buildableKey === "STEEL_PLATED_DOOR") return "steel";
+  if (furniture.buildableKey === "MARBLE_DOOR") return "marble";
+  return "oak";
 }
 
 function openDoor(house, furniture, opens, at) {
@@ -563,15 +596,50 @@ function openDoor(house, furniture, opens, at) {
   const key = `${room.x}:${room.y}:${room.plane}:${furniture.hotspotKey}`;
   if (state.openDoors.has(key)) return;
   const leaves = leavesOf(house, furniture, at);
-  // Each leaf swings out to its outer hinge, as the house's own doors do.
-  const opened = leaves.map(({ object }, side) => {
+  const cage = opens.length === 1;
+  const wood = doorWood(furniture);
+  const opened = [];
+  for (const { object } of leaves) {
     const face = object.getFace();
+    if (cage) {
+      const swing = CAGE_SWING[face] ?? { dx: DOOR_OFFSETS[face][0], dy: DOOR_OFFSETS[face][1], face: (face + 1) & 3 };
+      const wall = new GameObject(CAGE_WALL, object.getLocation().clone(), 0, face, house);
+      const leaf = new GameObject(opens[0], object.getLocation().transform(swing.dx, swing.dy), object.getType(), swing.face, house);
+      opened.push(wall, leaf);
+      continue;
+    }
     const [dx, dy] = DOOR_OFFSETS[face];
-    return new GameObject(opens[Math.min(side, opens.length - 1)], object.getLocation().transform(dx, dy), object.getType(), (face + (side ? 3 : 1)) & 3, house);
-  });
-  for (const leaf of leaves) house.hideFurniture(leaf.furniture);
-  for (const object of opened) house.addExtraObject(object);
-  state.openDoors.set(key, { opened, leaves: leaves.map(leaf => leaf.furniture) });
+    const left = object.getId() === closedLeafId(wood, "l");
+    // Recorded north- and south-facing doors: the west leaf opens to rotation 0 and the east
+    // leaf to rotation 2, on the tile the door faces (rsprox.net 2885 ticks 708 and 1651).
+    const swung = leaves.length === 2 && leaves.every(leaf => leaf.object.getLocation().getY() === object.getLocation().getY())
+      ? (object.getLocation().getX() === Math.min(...leaves.map(leaf => leaf.object.getLocation().getX())) ? 0 : 2)
+      : (face + (left ? 1 : 3)) & 3;
+    opened.push(new GameObject(left ? opens[0] : opens[1], object.getLocation().transform(dx, dy), object.getType(), swung, house));
+  }
+  if (cage) for (const leaf of leaves) house.hideDrawnLeaf(leaf.object);
+  else for (const leaf of leaves) house.hideFurniture(leaf.furniture);
+  for (const object of opened) {
+    RegionManager.addObjectClipping(object);
+    house.addExtraObject(object);
+  }
+  const entry = { opened, leaves: leaves.map(leaf => leaf.furniture), cage };
+  state.openDoors.set(key, entry);
+  if (!cage) {
+    for (const occupant of house.getPlayers()) occupant.getPacketSender().sendSound(DOOR_SOUND, 0, 0);
+  }
+  if (cage) TaskManager.submit(new CountdownTask(house, CAGE_OPEN_TICKS, () => shutDoor(house, key, entry, false)));
+}
+
+function shutDoor(house, key, entry, sound) {
+  const state = states.get(house);
+  if (state?.openDoors.get(key) !== entry) return;
+  state.openDoors.delete(key);
+  if (house.isDestroyed?.()) return;
+  for (const object of entry.opened) house.removeExtraObject(object);
+  if (entry.cage) house.redrawFurniture();
+  else for (const leaf of entry.leaves) house.showFurniture(leaf);
+  if (sound) for (const occupant of house.getPlayers()) occupant.getPacketSender().sendSound(DOOR_SOUND, 0, 0);
 }
 
 function closeDoor(event) {
@@ -580,9 +648,7 @@ function closeDoor(event) {
   const state = stateOf(house);
   for (const [key, door] of state.openDoors) {
     if (!door.opened.some(object => object.getId() === event.objectId && object.getLocation().getX() === event.location.x && object.getLocation().getY() === event.location.y)) continue;
-    state.openDoors.delete(key);
-    for (const object of door.opened) house.removeExtraObject(object);
-    for (const leaf of door.leaves) house.showFurniture(leaf);
+    shutDoor(house, key, door, !door.cage);
     return true;
   }
   return false;
@@ -607,6 +673,10 @@ function chance([low, high], level) {
   return (low + (high - low) * (Math.min(99, level) - 1) / 98) / 100;
 }
 
+function spam(player, text) {
+  player.getPacketSender().sendTypedMessage(ChatType.SPAM, text);
+}
+
 function breakIn(event, skill) {
   const found = doorAt(event);
   if (!found) return false;
@@ -616,17 +686,40 @@ function breakIn(event, skill) {
     openDoor(found.house, found.furniture, found.opens, event.location);
     return true;
   }
-  const level = player.getSkillManager().getCurrentLevel(skill);
-  const odds = skill === Skill.THIEVING && player.getInventory().contains(LOCKPICK) ? found.door.lockpick : found.door.pick;
-  const rolled = { player, success: Math.random() < chance(odds, level) };
-  if (skill === Skill.THIEVING) PluginManager.emitCustomEvent("thieving:roll", rolled);
-  if (!rolled.success) {
-    player.sendMessage(skill === Skill.THIEVING ? "You fail to pick the lock." : "You fail to force the door open.");
+  if (skill !== Skill.THIEVING) {
+    const level = player.getSkillManager().getCurrentLevel(skill);
+    // Force odds stay the Wiki interpolation. The force lines are unrecorded.
+    if (Math.random() >= chance(found.door.pick, level)) {
+      player.sendMessage("You fail to force the door open.");
+      return true;
+    }
+    player.getSkillManager().addExperiences(skill, found.door.xp);
+    player.sendMessage("You force the door open.");
+    openDoor(found.house, found.furniture, found.opens, event.location);
     return true;
   }
-  player.getSkillManager().addExperiences(skill, found.door.xp);
-  player.sendMessage(skill === Skill.THIEVING ? "You pick the lock." : "You force the door open.");
-  openDoor(found.house, found.furniture, found.opens, event.location);
+  if (picking.has(player)) return true;
+  picking.add(player);
+  spam(player, "You attempt to pick the lock...");
+  player.performAnimation(PICK_ANIMATION);
+  TaskManager.submit(new CountdownTask(player, PICK_TICKS, () => {
+    picking.delete(player);
+    if (!player.isRegistered() || player.getPrivateArea() !== found.house || found.house.isDestroyed?.()) return;
+    if (!locked(found.house, player)) return;
+    const level = player.getSkillManager().getCurrentLevel(Skill.THIEVING);
+    const odds = player.getInventory().contains(LOCKPICK) ? found.door.lockpick : found.door.pick;
+    const rolled = { player, success: Math.random() < chance(odds, level) };
+    PluginManager.emitCustomEvent("thieving:roll", rolled);
+    if (!rolled.success) {
+      player.sendMessage("You fail to pick the lock.");
+      return;
+    }
+    player.getSkillManager().addExperiences(Skill.THIEVING, found.door.xp);
+    spam(player, "You pick the lock and the door opens.");
+    player.getPacketSender().sendSound(PICK_SOUND, 0, 0);
+    player.getPacketSender().sendSound(PICK_SOUND, 0, 0);
+    openDoor(found.house, found.furniture, found.opens, event.location);
+  }));
   return true;
 }
 

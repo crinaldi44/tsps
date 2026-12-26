@@ -143,7 +143,7 @@ const NAMELESS_DOOR_LEAF_IDS = Object.freeze({
 });
 
 let SELF_OPENING_DOOR_IDS, IN_PLACE_DOOR_IDS, OWN_TILE_DOOR_IDS, SINGLE_DOOR_OPEN_IDS, COMPOSITE_DOOR_OPENINGS, WOODEN_GATES, WOODEN_GATE_BY_ID;
-let DOUBLE_DOOR_ID_FAMILIES, DOUBLE_DOOR_FAMILY_IDS_BY_ID, DORGESH_CITY_DOOR_IDS;
+let DOUBLE_DOOR_ID_FAMILIES, DOUBLE_DOOR_FAMILY_IDS_BY_ID, DORGESH_CITY_DOOR_IDS, POH_DUNGEON_DOOR_IDS;
 let SPECIAL_DOUBLE_DOOR_PAIRS, SPECIAL_DOUBLE_DOOR_PARTNER_IDS_BY_ID, SPECIAL_DOUBLE_DOOR_OPEN_IDS_BY_CLOSED_ID;
 let PASS_THROUGH_GATES, PASS_THROUGH_FAMILIES, ARCEUUS_DOUBLE_DOORS;
 let DOOR_CLICK_SOUNDS, DOUBLE_DOOR_CLICKED_LEAF_OPEN_IDS;
@@ -370,6 +370,20 @@ function defineDoorData({ ObjectIdentifiers: O, Sound }) {
   // The Dorgesh-Kaan city entrance is an inter-zone transport in loc-teleports.json; leave
   // its two threshold leaves to LocTeleports instead of swinging them as local doors.
   DORGESH_CITY_DOOR_IDS = new Set([O.DOOR_176, O.DOOR_177]);
+
+  // House dungeon doors and oubliette cage doors are Construction's: both leaves swing onto
+  // the faced tiles, and a cage door leaves an inviswall and shuts itself. The catalog would
+  // swing only the clicked leaf (rsprox.net 2885 ticks 706-708; 2877 ticks 8977-8979).
+  POH_DUNGEON_DOOR_IDS = new Set([
+    "poh_dungeon_ldoor_oak", "poh_dungeon_rdoor_oak", "poh_dungeon_ldoor_oak_open", "poh_dungeon_rdoor_oak_open",
+    "poh_dungeon_ldoor_steel", "poh_dungeon_rdoor_steel", "poh_dungeon_ldoor_steel_open", "poh_dungeon_rdoor_steel_open",
+    "poh_dungeon_ldoor_marble", "poh_dungeon_rdoor_marble", "poh_dungeon_ldoor_marble_open", "poh_dungeon_rdoor_marble_open",
+    "poh_cage_dungeon_oak_door", "poh_cage_dungeon_oak_door_open",
+    "poh_cage_dungeon_oak+steel_door", "poh_cage_dungeon_oak+steel_door_open",
+    "poh_cage_dungeon_steel_door", "poh_cage_dungeon_steel_door_open",
+    "poh_cage_dungeon_steel+spikes_door", "poh_cage_dungeon_steel+spikes_door_open",
+    "poh_cage_dungeon_bones_door", "poh_cage_dungeon_bones_door_open",
+  ].map((name) => core.CacheDefinitions.getLocId(name)).filter((id) => id != null));
 
   // OSRS wooden gates are two locs that pivot together around the hinge post: a hinge panel
   // and an extension panel. Opening/closing moves BOTH pieces, so the "closed id + 1 = open
@@ -3740,6 +3754,7 @@ function openPassThroughGate(player, gate, x, y, z, privateArea, anchorKey) {
 function toggleDoor({ player, object, objectId, definition, location, clickType }) {
   if (!player || !object || !location) return false;
   if (DORGESH_CITY_DOOR_IDS.has(objectId) || DORGESH_CITY_DOOR_IDS.has(definition?.id)) return false;
+  if (POH_DUNGEON_DOOR_IDS.has(objectId) || POH_DUNGEON_DOOR_IDS.has(definition?.id)) return false;
   const request = { player, object, objectId, definition, location, clickType, handled: false };
   api.emitCustomEvent("door:toggle", request);
   if (request.handled) return true;

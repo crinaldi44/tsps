@@ -955,6 +955,16 @@ class PlayerHouseInstance extends PrivateArea {
     for (const player of this.getPlayers()) player.getPacketSender().sendObjectRemoval(object);
   }
 
+  /** Takes one drawn loc off the map. A cage door opens without taking the cage walls with it. */
+  hideDrawnLeaf(object) {
+    const index = this.furnitureObjects.indexOf(object);
+    if (index < 0) return;
+    this.furnitureObjects.splice(index, 1);
+    RegionManager.removeObjectClipping(object);
+    this.detach(object);
+    for (const player of this.getPlayers()) player.getPacketSender().sendObjectRemoval(object);
+  }
+
   /** Takes a piece of furniture off the map for now (not saved): a dummy or guard stands in. */
   hideFurniture(furniture) {
     this.hiddenFurniture.add(furniture);
