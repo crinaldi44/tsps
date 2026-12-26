@@ -3,8 +3,9 @@
 // puts the shut leaves back (rsprox.net 2885 ticks 706-708 and 768, 1651-1654). Oak pick
 // succeeds one tick after the attempt line (2885 ticks 1742-1744, 2881 ticks 4536-4538).
 // A cage door leaves an inviswall on the shut tile and closes itself two ticks later
-// (2877 ticks 8977-8979, 2885 ticks 5030-5032). Real engine: every plugin, a real Player,
-// a real house instance.
+// (2877 ticks 8977-8979, 2885 ticks 5030-5032). The opener, standing on the shut tile,
+// walks onto the open leaf on that same tick (2877 ticks 8977 and 11895, 2885 tick 5030).
+// Real engine: every plugin, a real Player, a real house instance.
 process.env.DISABLE_PLAYER_BOTS = "1";
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -77,6 +78,12 @@ function ticks(n) {
   for (let i = 0; i < n; i++) core.TaskManager.process();
 }
 
+// The open queues the walk during the click; the step is taken on that turn's movement,
+// before the next task tick clears the clipping flag the step borrows.
+function step(who) {
+  who.p.getMovementQueue().process();
+}
+
 test("an oak dungeon door opens onto the recorded tiles and faces, then Close shuts it", (t) => {
   const { owner, house } = houseWith(t, { DUNGEON_DOOR_1: "OAK_DOOR" });
   const left = house.furnitureObjects.find((object) => object.getId() === C.getLocId("poh_dungeon_ldoor_oak"));
@@ -130,7 +137,8 @@ test("an oak cage door swings open, leaves an inviswall, and shuts itself two ti
   const door = house.furnitureObjects.find((object) => object.getId() === C.getLocId("poh_cage_dungeon_oak_door"));
   assert.ok(door, "the oak cage door is drawn");
   const shut = { x: door.getLocation().getX(), y: door.getLocation().getY(), face: door.getFace() };
-  standInsideCage(owner, door);
+  owner.p.moveTo(door.getLocation());
+  owner.p.setNeedsPlacement(false);
   click(owner, door, "Open");
   const open = house.extraObjects.find((object) => object.getId() === C.getLocId("poh_cage_dungeon_oak_door_open"));
   const wall = house.extraObjects.find((object) => object.getId() === C.getLocId("inviswall"));
@@ -146,7 +154,13 @@ test("an oak cage door swings open, leaves an inviswall, and shuts itself two ti
   assert.ok(soundIds(owner).includes(67));
   assert.equal(house.furnitureObjects.some((object) => object.getId() === door.getId()), false);
   assert.ok(house.furnitureObjects.some((object) => object.getId() === C.getLocId("poh_cage_dungeon_oak")), "the cage walls stay up");
-  ticks(2);
+  step(owner);
+  assert.equal(owner.p.getLocation().getX(), shut.x);
+  assert.equal(owner.p.getLocation().getY(), shut.y + 1);
+  assert.equal(owner.p.getMovementQueue().canWalk(0, -1), false, "the inviswall still blocks the doorway");
+  ticks(1);
+  assert.equal(owner.p.hasFlag("movement:ignore-clipping"), false, "the borrowed step ends on the next tick");
+  ticks(1);
   assert.equal(house.extraObjects.some((object) => object.getId() === C.getLocId("poh_cage_dungeon_oak_door_open")), false);
   assert.ok(house.furnitureObjects.some((object) => object.getId() === C.getLocId("poh_cage_dungeon_oak_door")));
   assert.ok(house.furnitureObjects.some((object) => object.getId() === C.getLocId("poh_cage_dungeon_oak")));
@@ -200,13 +214,17 @@ test("a turned oubliette opens its cage door onto the tile the door faces", (t) 
   assert.ok(door, "the bone cage door is drawn");
   assert.equal(door.getFace(), 2, "one turn draws the cage door on the east");
   const shut = door.getLocation();
-  owner.p.moveTo(new core.Location(shut.getX() - 1, shut.getY(), shut.getZ()));
+  owner.p.moveTo(shut);
+  owner.p.setNeedsPlacement(false);
   click(owner, door, "Open");
   const open = house.extraObjects.find((object) => object.getId() === C.getLocId("poh_cage_dungeon_bones_door_open"));
   assert.ok(open, "the cage door swings open");
   assert.equal(open.getLocation().getX(), shut.getX() + 1);
   assert.equal(open.getLocation().getY(), shut.getY());
   assert.equal(open.getFace(), 3);
+  step(owner);
+  assert.equal(owner.p.getLocation().getX(), shut.getX() + 1);
+  assert.equal(owner.p.getLocation().getY(), shut.getY());
 });
 
 test("a cage door refuses the outside tile, and the owner forces it during challenge", (t) => {
@@ -222,8 +240,12 @@ test("a cage door refuses the outside tile, and the owner forces it during chall
   standInsideCage(owner, door);
   click(owner, door, "Open");
   assert.ok(owner.messages.includes("The door is locked."));
+  owner.p.moveTo(door.getLocation());
+  owner.p.setNeedsPlacement(false);
   click(owner, door, "Force");
   assert.ok(owner.messages.includes("It's your door so you don't need to force the lock."));
   assert.ok(house.extraObjects.some((object) => object.getId() === C.getLocId("poh_cage_dungeon_bones_door_open")));
   assert.ok(soundIds(owner).includes(48));
+  step(owner);
+  assert.equal(owner.p.getLocation().getY(), door.getLocation().getY() + (door.getFace() === 1 ? 1 : -1));
 });

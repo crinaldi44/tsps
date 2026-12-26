@@ -70,7 +70,10 @@ const CAGE_OUTSIDE = "Why do you want to go in there?";
 const OWN_CAGE = "It's your door so you don't need to force the lock.";
 const PICK_ANIMATION = new Animation(Ids.seq("human_picklock_cagedoor"));
 const CAGE_WALL = Ids.loc("inviswall");
+// MovementQueue.IGNORE_CLIPPING_FLAG: the opener's one step out crosses the inviswall, which still blocks everyone else.
+const IGNORE_CLIPPING_FLAG = "movement:ignore-clipping";
 const picking = new WeakSet();
+const walkingOut = new WeakMap();
 
 const TRAPS = new Set(["SPIKE_TRAP", "MAN_TRAP", "TANGLE_VINE", "MARBLE_TRAP", "TELEPORT_TRAP"]);
 const TANGLE_TICKS = 8;
@@ -615,7 +618,7 @@ function doorWood(furniture) {
   return "oak";
 }
 
-function openDoor(house, furniture, opens, at) {
+function openDoor(house, furniture, opens, at, walker) {
   const state = stateOf(house);
   const room = house.getRoomPositionAt(at);
   const key = `${room.x}:${room.y}:${room.plane}:${furniture.hotspotKey}`;
@@ -656,7 +659,39 @@ function openDoor(house, furniture, opens, at) {
   const sound = cage ? CAGES[furniture.buildableKey]?.sound : DOOR_SOUND;
   if (sound) for (const occupant of house.getPlayers()) occupant.getPacketSender().sendSound(sound, 0, 0);
   if (!cage) refreshDoorHotspots(house);
-  if (cage) TaskManager.submit(new CountdownTask(house, CAGE_OPEN_TICKS, () => shutDoor(house, key, entry, false)));
+  if (cage) {
+    walkOutOfCage(walker, leaves[0]?.object, opened);
+    TaskManager.submit(new CountdownTask(house, CAGE_OPEN_TICKS, () => shutDoor(house, key, entry, false)));
+  }
+}
+
+/** The opener walks from the shut tile onto the open leaf (rsprox.net 2877 ticks 8977 and 11895, 2885 tick 5030). */
+function walkOutOfCage(player, door, opened) {
+  if (!player || !door) return;
+  const leaf = opened.find(object => object.getId() !== CAGE_WALL);
+  if (!leaf) return;
+  const here = player.getLocation();
+  const shut = door.getLocation();
+  if (here.getX() !== shut.getX() || here.getY() !== shut.getY() || here.getZ() !== shut.getZ()) return;
+  const dx = leaf.getLocation().getX() - shut.getX();
+  const dy = leaf.getLocation().getY() - shut.getY();
+  if (Math.abs(dx) + Math.abs(dy) !== 1) return;
+  const queue = player.getMovementQueue();
+  if (!queue.getMobility().canMove()) return;
+  // The inviswall on the shut tile blocks an ordinary step. The recorded walk is still one tile,
+  // so this step ignores that wall and the flag comes off on the next tick.
+  const previous = player.hasFlag(IGNORE_CLIPPING_FLAG);
+  const token = {};
+  walkingOut.set(player, { token, previous });
+  player.setFlag(IGNORE_CLIPPING_FLAG, true);
+  queue.reset();
+  queue.walkStep(dx, dy);
+  TaskManager.submit(new CountdownTask(player, 1, () => {
+    const state = walkingOut.get(player);
+    if (state?.token !== token) return;
+    walkingOut.delete(player);
+    if (!state.previous) player.removeFlag(IGNORE_CLIPPING_FLAG);
+  }));
 }
 
 function shutDoor(house, key, entry, sound) {
@@ -700,7 +735,7 @@ function useDoor(event) {
       event.player.sendMessage("The door is locked.");
       return true;
     }
-    openDoor(found.house, found.furniture, found.opens, event.location);
+    openDoor(found.house, found.furniture, found.opens, event.location, event.player);
     return true;
   }
   if (locked(found.house, event.player)) {
@@ -742,7 +777,7 @@ function breakIn(event, skill) {
   if (skill !== Skill.THIEVING) {
     if (found.cage && !isGuest(found.house, player)) {
       player.sendMessage(OWN_CAGE);
-      openDoor(found.house, found.furniture, found.opens, event.location);
+      openDoor(found.house, found.furniture, found.opens, event.location, player);
       return true;
     }
     const level = player.getSkillManager().getCurrentLevel(skill);
@@ -753,7 +788,7 @@ function breakIn(event, skill) {
     }
     player.getSkillManager().addExperiences(skill, found.door.xp);
     player.sendMessage("You force the door open.");
-    openDoor(found.house, found.furniture, found.opens, event.location);
+    openDoor(found.house, found.furniture, found.opens, event.location, player);
     return true;
   }
   if (picking.has(player)) return true;
@@ -784,7 +819,7 @@ function breakIn(event, skill) {
       player.getPacketSender().sendSound(DOOR_PICK_SOUND, 0, 5);
       player.getPacketSender().sendSound(PICK_SOUND, 0, 0);
     }
-    openDoor(found.house, found.furniture, found.opens, event.location);
+    openDoor(found.house, found.furniture, found.opens, event.location, player);
   }));
   return true;
 }
