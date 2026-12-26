@@ -741,40 +741,8 @@ a blue 0. Ours: at 2 hitpoints it takes 1, as no recording touches at 2.
   players, including the owner (Wiki: Dungeon; 2877 ticks 197-198, a combat-126 owner).
   Each statue makes one monster, on its own tile: one Rocnar in an oubliette (rsprox.net 2874
   ticks 1336-1347, rev 230).
-- **Doors and cages** stay with Construction. The shared Doors plugin would swing only the
-  clicked leaf; house room doors stay on that plugin because `door:toggle` lets Construction
-  swing both leaves. Wiki [Dungeon (Construction)](https://oldschool.runescape.wiki/w/Dungeon_(Construction))
-  says every dungeon door is picked or forced, and the harder doors differ in difficulty.
-  Oak is the recorded door: Open deletes both shut leaves and places the open leaves on the
-  tiles the door faces, west leaf rotation 0, east leaf rotation 2, synth 81 (rsprox.net 2885
-  ticks 706-708 and 1651). Close restores the shut leaves and plays 81 (2885 tick 768). In
-  building mode Close also puts `poh_hotspot_door_dungeon` back (2881 tick 4212). Steel-plated
-  and marble doors use that swing with their own open locs. The Wiki charts, low/high out of
-  256, are oak pick 10-250 (60-250 with a lockpick) and force 10-250 for 10 XP, steel-plated
-  5-125 (55-125) for 15 XP, and marble 2-50 (52-50) for 20 XP. The owner still opens a locked
-  oak door in challenge mode (2881 ticks 5805-5810). A guest's successful oak Pick-lock says
-  "You attempt to pick the lock..." and, one tick later, "You pick the lock and the door
-  opens.", with synth 2407 delay 5, 2419 and 81 (2885 ticks 1742-1744; 2881 ticks 4536-4538).
-  Pick-lock or Force on an unlocked oak door says "The door is not locked." and the door opens
-  (2881 ticks 4220 and 4362). Force fail and success lines, and the pick fail line, stay
-  unrecorded. East- and west-facing doors are unrecorded.
-  Wiki [Oubliette](https://oldschool.runescape.wiki/w/Oubliette) says a cage is picked or
-  forced, stronger cages are harder, and the game stops an open from outside. Cage XP is oak
-  10, oak and steel 12.5, steel 17.5, spiked 17.5 and bone 20. Cage pages publish no success
-  charts, so cage odds stay the earlier door-tier mapping. From the tile the door opens onto,
-  Open, Pick-lock and Force say "Why do you want to go in there?" (2877 ticks 9372 and
-  10768-10770). During challenge, Open on the bone cage door says "The door is locked."
-  (2885 ticks 5021-5023). A successful cage pick waits four ticks after the attempt, plays
-  2419 twice, then the open sound: oak 67 and 10 XP (2877 ticks 8972-8979), bones 48 and
-  20 XP (2885 ticks 5026-5032). The owner forcing a locked cage says "It's your door so you
-  don't need to force the lock." and the door opens (2877 ticks 11894-11897). The open leaf
-  leaves `inviswall` on the shut tile, steps onto the tile the shut door faces, turns one face
-  on, and the door shuts two ticks later (2877 tick 8977, north-facing oak door). A click walks
-  the opener onto the shut tile, and on the open tick onto that open tile (2877 ticks 8971-8977
-  and 11895, 2885 ticks 5021-5030). The inviswall still blocks the doorway; that one step crosses it.
-  One room turn draws that door on the east, and the same step opens east. Other cage open sounds are unrecorded. The bones recording's south door is rotation 2
-  and opens south (2885 tick 5030); a half-turned oubliette here draws its south door as
-  rotation 3.
+- **Doors and cages** open and close; in challenge mode they are locked to guests, who pick or
+  force them at the Wiki's odds.
 - **Oubliette cage Build-in:** the floor sits inside the cage, so the cage's Build-in (op4) opens
   the floor space's build menu (Spikes, Tentacle pool, Flame pit, Rocnar). With a floor built it
   asks "Select an option" / "Remove the contents of the oubliette|Never mind", then the usual
