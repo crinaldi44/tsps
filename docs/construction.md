@@ -769,9 +769,9 @@ a blue 0. Ours: at 2 hitpoints it takes 1, as no recording touches at 2.
   20 XP (2885 ticks 5026-5032). The owner forcing a locked cage says "It's your door so you
   don't need to force the lock." and the door opens (2877 ticks 11894-11897). The open leaf
   leaves `inviswall` on the shut tile, steps onto the tile the shut door faces, turns one face
-  on, and the door shuts two ticks later (2877 tick 8977, north-facing oak door). The opener,
-  standing on the shut tile, walks onto that open tile on the same tick (2877 ticks 8977 and
-  11895, 2885 tick 5030). The inviswall still blocks the doorway; that one step crosses it.
+  on, and the door shuts two ticks later (2877 tick 8977, north-facing oak door). A click walks
+  the opener onto the shut tile, and on the open tick onto that open tile (2877 ticks 8971-8977
+  and 11895, 2885 ticks 5021-5030). The inviswall still blocks the doorway; that one step crosses it.
   One room turn draws that door on the east, and the same step opens east. Other cage open sounds are unrecorded. The bones recording's south door is rotation 2
   and opens south (2885 tick 5030); a half-turned oubliette here draws its south door as
   rotation 3.

@@ -2,7 +2,7 @@
 
 const {
   api, Animation, CacheDefinitions, ChatType, CountdownTask, ForceMovement, GameObject, Graphic, HitDamage, HitMask, Item, ItemDefinition,
-  Location, Misc, PluginManager, Skill, ItemIdentifiers, DialogueChainBuilder, RegionManager, StatementDialogue, TaskManager, World,
+  Location, Misc, PluginManager, Skill, ItemIdentifiers, DialogueChainBuilder, RegionManager, StatementDialogue, Task, TaskManager, World,
 } = require("./Core.Construction");
 const Ids = require("./Ids.Construction");
 const House = require("./House.Construction");
@@ -66,6 +66,9 @@ const DOOR_PICK_SOUND = 2407;
 const DOOR_PICK_TICKS = 1;
 const CAGE_PICK_TICKS = 4;
 const CAGE_OPEN_TICKS = 2;
+// The open resolves after that tick's movement. The step is taken before the tick's update,
+// and the flag stays if that step is still queued.
+const CAGE_WALK_OUT_TICKS = 2;
 const CAGE_OUTSIDE = "Why do you want to go in there?";
 const OWN_CAGE = "It's your door so you don't need to force the lock.";
 const PICK_ANIMATION = new Animation(Ids.seq("human_picklock_cagedoor"));
@@ -678,20 +681,33 @@ function walkOutOfCage(player, door, opened) {
   if (Math.abs(dx) + Math.abs(dy) !== 1) return;
   const queue = player.getMovementQueue();
   if (!queue.getMobility().canMove()) return;
-  // The inviswall on the shut tile blocks an ordinary step. The recorded walk is still one tile,
-  // so this step ignores that wall and the flag comes off on the next tick.
+  // The inviswall on the shut tile blocks an ordinary step. A click opens the door after that
+  // tick's movement, so this step is taken now, before the tick's update shows the open leaf.
   const previous = player.hasFlag(IGNORE_CLIPPING_FLAG);
   const token = {};
+  const dest = leaf.getLocation();
   walkingOut.set(player, { token, previous });
   player.setFlag(IGNORE_CLIPPING_FLAG, true);
   queue.reset();
   queue.walkStep(dx, dy);
-  TaskManager.submit(new CountdownTask(player, 1, () => {
+  if (queue.size() > 0) queue.process();
+  let ticks = CAGE_WALK_OUT_TICKS;
+  const task = new Task(1, player, false);
+  task.execute = () => {
     const state = walkingOut.get(player);
-    if (state?.token !== token) return;
-    walkingOut.delete(player);
-    if (!state.previous) player.removeFlag(IGNORE_CLIPPING_FLAG);
-  }));
+    if (state?.token !== token) {
+      task.stop();
+      return;
+    }
+    const at = player.getLocation();
+    const across = at.getX() === dest.getX() && at.getY() === dest.getY() && at.getZ() === dest.getZ();
+    if (!player.isRegistered() || player.getHitpoints() <= 0 || across || --ticks <= 0 || queue.size() === 0) {
+      walkingOut.delete(player);
+      if (!state.previous) player.removeFlag(IGNORE_CLIPPING_FLAG);
+      task.stop();
+    }
+  };
+  TaskManager.submit(task);
 }
 
 function shutDoor(house, key, entry, sound) {
