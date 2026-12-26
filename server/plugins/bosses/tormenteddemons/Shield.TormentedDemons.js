@@ -179,7 +179,8 @@ function onHitModify({ npc, hit }) {
   const fight = Shared.fightOf(npc);
   const attacker = hit.getAttacker?.();
   const player = attacker?.isPlayer?.() ? attacker.getAsPlayer() : null;
-  const entry = (player && fight.launches.get(player)?.shift()) ?? { shielded: fight.shield !== "down", bonus: 0 };
+  // Status damage (a burn) is no attack: it leaves the entry of the attack still to land.
+  const entry = (player && !hit.isStatusDamage?.() ? fight.launches.get(player)?.shift() : null) ?? { shielded: fight.shield !== "down", bonus: 0 };
   const style = Shared.styleOf(hit.getCombatType());
   const prayed = Shared.prayerOf(npc) === style;
   let amounts;

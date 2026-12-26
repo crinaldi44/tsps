@@ -243,3 +243,43 @@ test("its first ranged/magic attack does a quarter, until a 5+ tick attack hits 
   land(npc, slow, core.CombatType.RANGED, [10], { shielded: false, bonus: 20, speed: 6 });
   assert.equal(Shared.fightOf(npc).slowUnshieldedHit, true);
 });
+
+/** An attack landing with the entry its launch stored (unlike land, which stores one first). */
+function landStored(npc, player, combatType, damages) {
+  const hit = fakeHit(player, combatType, damages);
+  Shield._test.onHitModify({ npc, hit });
+  return hit.total();
+}
+
+test("a burn between an attack's launch and its landing leaves the attack its entry", (t) => {
+  const { Player } = require("../dist/game/entity/impl/player/Player");
+  const { TaskManager } = require("../dist/game/task/TaskManager");
+  const handlers = new Map();
+  require("../plugins/combat/Burns.plugin").register(new Proxy({
+    core,
+    onCustomEvent: (name, fn) => handlers.set(name, fn),
+    emitCustomEvent: (name, payload) => handlers.get(name)?.(payload),
+  }, { get: (object, key) => (key in object ? object[key] : () => {}) }));
+  for (const prayer of ["magic", "ranged"]) {
+    const npc = core.NPC.create(13599, new Location(4110, 4400, 0));
+    npc.manipulateHit = (hit) => { Shield._test.onHitModify({ npc, hit }); return hit; };
+    t.mock.method(npc, "isRegistered", () => true);
+    const player = new Player(null);
+    Shared.setPrayer(npc, prayer);
+    const fight = Shared.fightOf(npc);
+    // An elder maul attack launched at the unshielded demon: shield spent, +20 on landing.
+    fight.shield = "spent";
+    fight.launches.set(player, [{ cycle: 0, shielded: false, bonus: 20, speed: 6 }]);
+    const burns = [];
+    t.mock.method(npc.getCombat().getHitQueue(), "addPendingDamage", (hits) => burns.push(...hits.map((hit) => hit.getDamage())));
+    handlers.get("combat:burn")({ attacker: player, target: npc, damage: 10 });
+    for (let i = 0; i < 5; i++) TaskManager.process();
+    // The burn is ranged: 1 against a magic prayer, a hit of 0 (no splat) against a ranged one; never the attack's +20 (a third of it: 6).
+    assert.deepEqual(burns, prayer === "magic" ? [1] : [], `burn, demon praying ${prayer}`);
+    assert.equal(fight.launches.get(player).length, 1, "the attack still has its entry");
+    // The melee attack lands: 10 rolled + 20 bonus, the shield already spent.
+    assert.equal(landStored(npc, player, core.CombatType.MELEE, [10]), 30, `attack, demon praying ${prayer}`);
+    assert.equal(fight.launches.get(player).length, 0);
+    TaskManager.cancelTasks(npc);
+  }
+});
