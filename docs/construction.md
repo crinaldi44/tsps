@@ -1344,7 +1344,9 @@ Wiki:
   `league_6_butler_unlocked` and `poh_demon_butler_cosmetics` (1 while that form is worn; the
   worn value is inferred from the two-bit varbit, not captured). The house NPC is spawned as
   the base Demon butler and the saved outfit is a transformation, so Default appearance returns
-  it to 229. Outfit address uses the player's pronoun choice.
+  it to 229. Outfit address uses the player's pronoun choice. The Wiki marks both last outfit
+  lines as the end of the dialogue; one continue of "You wish is my command" or "Of course not
+  sir. Whatever you require." changes the outfit and closes the chatbox.
 - Fetch: the player's line, the bank PIN if not yet entered, the servant's reply, then the
   pages "Wooden planks..Mahogany planks", "Soft clay..Cloth", "Gold leaf..Magic housing
   stone", each ending in "More..." (the last back to the first).
