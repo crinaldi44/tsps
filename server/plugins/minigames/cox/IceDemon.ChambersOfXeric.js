@@ -61,6 +61,7 @@
  */
 
 const Shared = require("./Shared.ChambersOfXeric");
+const { attackWeaponId } = require("../../combat/effects/AttackWeapon");
 const Raid = require("./RaidState.ChambersOfXeric");
 const Achievements = require("./CombatAchievements.ChambersOfXeric");
 
@@ -381,7 +382,7 @@ class IceDemonRoom extends Raid.Room {
       ? combat.getSelectedSpell?.() ?? combat.getPreviousCast?.()
       : combat.getPreviousCast?.() ?? combat.getSelectedSpell?.());
     const magic = hit.getCombatType?.() === Shared.core().CombatType.MAGIC;
-    const weapon = player.getEquipment().getItems()[Shared.core().Equipment.WEAPON_SLOT]?.getId?.();
+    const weapon = attackWeaponId(hit, player);
     const fire = magic && isFireSpell(spell);
     let factor = 1 / 3;
     if (fire) factor = 2.5;

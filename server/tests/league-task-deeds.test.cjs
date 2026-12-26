@@ -5895,7 +5895,7 @@ function ragingKill(t, f, npcId, afterImpact = () => {}, assist = null) {
     npc.getCombat().getHitQueue().process(core.World.getProcessCycle() + 1);
   }
   const hit = new core.PendingHit(f.player, npc, core.CombatFactory.MELEE_COMBAT,
-    { damage: npc.getHitpoints(), rollAccuracy: false, experience: false, handleAfterHitEffects: false });
+    { damage: npc.getHitpoints(), rollAccuracy: false, handleAfterHitEffects: false });
   core.CombatFactory.executeHit(hit);
   npc.getCombat().getHitQueue().process(core.World.getProcessCycle() + (assist ? 2 : 1));
   assert.equal(npc.getHitpoints(), 0, 'the native killing blow lands');

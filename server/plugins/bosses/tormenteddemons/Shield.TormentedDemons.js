@@ -19,8 +19,8 @@
  */
 
 const Shared = require("./Shared.TormentedDemons");
-const { isDemonbaneAttack } = require("../../combat/effects/Demonbane.EquipmentEffects");
-const { weaponName } = require("../../combat/effects/GearChecks.EquipmentEffects");
+const { isDemonbaneHit } = require("../../combat/effects/Demonbane.EquipmentEffects");
+const { attackWeaponName } = require("../../combat/effects/AttackWeapon");
 
 const { SEQ, SPOT, SOUND, PRAYER_SWAP_DAMAGE, PRAYER_SWAP_STALL, DEFENCELESS_TICKS, SHIELD_DAMAGE_PERCENT, UNSHIELDED_ATTACK_SPEED } = Shared;
 
@@ -64,8 +64,8 @@ function unshieldedBonus(player, combatType, speed = usualSpeed(player)) {
   return speed > 4 ? speed * speed - 16 : 0;
 }
 
-function pierces(player) {
-  return isDemonbaneAttack(player) || weaponName(player).startsWith("abyssal");
+function pierces(hit, player) {
+  return isDemonbaneHit(hit, player) || attackWeaponName(hit, player).startsWith("abyssal");
 }
 
 /** The shield drops: on the tick after the first attack, and after every fire bomb. */
@@ -185,7 +185,7 @@ function onHitModify({ npc, hit }) {
   if (prayed) {
     amounts = hit.getHits().map((_, i) => (i === 0 ? Math.floor(entry.bonus / 3) : 0));
   } else {
-    const cut = entry.shielded && !(player && pierces(player));
+    const cut = entry.shielded && !(player && pierces(hit, player));
     if (cut) hit.changeRolls((rolled) => (rolled * SHIELD_DAMAGE_PERCENT) / 100);
     amounts = hit.getHits().map((part, i) => part.getDamage() + (i === 0 ? entry.bonus : 0));
   }
