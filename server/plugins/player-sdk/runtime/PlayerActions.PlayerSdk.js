@@ -28,7 +28,12 @@ const GE_SETUP_PRICE_SLOT = 12;
 const GE_BUY_SLOT = 3;
 const GE_SELL_SLOT = 4;
 const CHARACTER_DESIGN_GROUP = 679;
+/** tutorial_displayname, a new account's Set display name screen: its buttons by cache name and its status (varbit displayname_status, 4: the looked-up name is available). */
+const DISPLAY_NAME = { GROUP: 558, SUGGESTION: "tutorial_displayname:suggestion1", LOOK_UP: "tutorial_displayname:look_up_name", SET_NAME: "tutorial_displayname:set_name", STATUS_VARBIT: 5605, AVAILABLE: 4, ANSWER_TICKS: 4 };
 const MAX_WALK_LEGS = 60;
+// A crossing that did nothing on this many walks is planned round, until this many ticks (15 minutes) after the last of them.
+const REFUSED_TIMES = 2;
+const REFUSED_TICKS = 1500;
 // How near the next planned walk the player must stand to follow it without planning again.
 const FOLLOW_SLACK = 3;
 // Route planning in one game tick, all bots together: a search runs in slices of PLAN_SLICE tiles (a few ms each) and, once this
@@ -421,6 +426,16 @@ class PlayerActions {
 
   async _travel(x, y, z, tolerance, deadline, { teleports = false, charters = false, stopOnQuestion = false } = {}) {
     const avoid = new Set(charters ? [] : [CHARTER_SHIPS]);
+    // Crossings that did nothing on two walks lately: planned round, so a script's short walks do not each go back to try the same one.
+    // They are only a preference: with no way but one of them, it is tried again.
+    const refused = this.sdk.refusedCrossings ??= new Map();
+    const recalled = [...refused].filter(([, seen]) => seen.fails >= REFUSED_TIMES && seen.until > this.sdk.client.read.tick()).map(([key]) => key);
+    for (const key of recalled) avoid.add(key);
+    const didNothing = (key) => {
+      const seen = refused.get(key), now = this.sdk.client.read.tick();
+      refused.set(key, { fails: (seen?.until > now ? seen.fails : 0) + 1, until: now + REFUSED_TICKS });
+      avoid.add(key);
+    };
     const legs = []; // what was taken, for the result
     const taken = new Set();
     const done = (result) => { pending?.job.cancel(); return { ...result, legs }; };
@@ -519,6 +534,10 @@ class PlayerActions {
       if (!ahead.length && !hops?.length && !pending) {
         const plan = (keys) => this.planRoute(x, y, z, { avoid: keys, exact: tolerance === 0, teleports, ...(coarseFailed ? { coarse: false } : {}) });
         let route = await plan([...avoid]);
+        if (route.result !== "planned" && recalled.length) {
+          for (const key of recalled.splice(0)) avoid.delete(key);
+          route = await plan([...avoid]);
+        }
         if (route.result !== "planned" && !charters) {
           // No other way: whether a charter ship goes there, so the script can decide to pay for it.
           const sailing = await plan([...avoid].filter((k) => k !== CHARTER_SHIPS));
@@ -592,7 +611,9 @@ class PlayerActions {
       const crossed = await this._takeTransport(next, deadline, { stopOnQuestion });
       legs.push({ transport: next.transport.menu, ...(crossed.success ? {} : { failed: crossed.message }) });
       if (crossed.reason === "dialogue") return done(crossed);
-      if (!crossed.success) avoid.add(next.key);
+      if (crossed.success) refused.delete(next.key);
+      else if (this.sdk.client.read.tick() < deadline) didNothing(next.key);
+      else avoid.add(next.key); // out of time, which says nothing about the crossing
       // Not where the route goes on from: planned again from there.
       if (!crossed.success || crossed.short) reset(); else { ahead.shift(); planned = false; }
     }
@@ -934,7 +955,7 @@ class PlayerActions {
 module.exports = { PlayerActions, runPlanning, PLAN_ACTIVE, PLAN_MS_PER_TICK, PLAN_TURN_MS };
 
 // The helpers the topic files share with this class (they are the same bindings, not copies).
-Object.defineProperty(module.exports, "shared", { value: { ANVIL_LAYOUT, BANK_NOTE_VARBIT, CANT_REACH, CHARACTER_DESIGN_GROUP, DOOR_RETRIES, FINE_UNITS_PER_TILE, FOLLOW_SLACK, GE_BACK_CHILD, GE_BUY_SLOT, GE_COLLECTION_CHILD, GE_COLLECTION_FIRST_SLOT, GE_COLLECT_ALL_CHILD, GE_CONFIRM_CHILD, GE_GROUP, GE_OFFER_ACTIONS_CHILD, GE_OFFER_SLOT_FIRST_CHILD, GE_SELL_SLOT, GE_SETUP_CHILD, GE_SETUP_PRICE_SLOT, GE_SETUP_QUANTITY_SLOT, GE_SIDE_ITEMS, HEADING_ANGLE, LOC_WALK_CANDIDATES, MAX_WALK_LEGS, Messages, PLAN_ACTIVE, PLAN_MS_PER_TICK, PLAN_SLICE, PLAN_STALE_TICKS, PLAN_TURN_MS, PlayerActions, SAIL_CHECK_TICKS, SAIL_MAX_REPLANS, SAIL_REACHED_TILES, SAIL_REPLAN_TICKS, SAIL_STALL_TICKS, SMITH_ALL_COMPONENT, TRANSPORT_ARRIVE_REACH, TRANSPORT_WAIT_TICKS, WALK_STEP, WALK_STEP_TICKS, cannotReach, chebyshev, fail, ge, headingToward, isRegExp, itemOptions, ok, pickByName, planning, runPlanning, sameTile, toRegex }, enumerable: false });
+Object.defineProperty(module.exports, "shared", { value: { ANVIL_LAYOUT, BANK_NOTE_VARBIT, CANT_REACH, CHARACTER_DESIGN_GROUP, DISPLAY_NAME, DOOR_RETRIES, FINE_UNITS_PER_TILE, FOLLOW_SLACK, GE_BACK_CHILD, GE_BUY_SLOT, GE_COLLECTION_CHILD, GE_COLLECTION_FIRST_SLOT, GE_COLLECT_ALL_CHILD, GE_CONFIRM_CHILD, GE_GROUP, GE_OFFER_ACTIONS_CHILD, GE_OFFER_SLOT_FIRST_CHILD, GE_SELL_SLOT, GE_SETUP_CHILD, GE_SETUP_PRICE_SLOT, GE_SETUP_QUANTITY_SLOT, GE_SIDE_ITEMS, HEADING_ANGLE, LOC_WALK_CANDIDATES, MAX_WALK_LEGS, Messages, PLAN_ACTIVE, PLAN_MS_PER_TICK, PLAN_SLICE, PLAN_STALE_TICKS, PLAN_TURN_MS, PlayerActions, SAIL_CHECK_TICKS, SAIL_MAX_REPLANS, SAIL_REACHED_TILES, SAIL_REPLAN_TICKS, SAIL_STALL_TICKS, SMITH_ALL_COMPONENT, TRANSPORT_ARRIVE_REACH, TRANSPORT_WAIT_TICKS, WALK_STEP, WALK_STEP_TICKS, cannotReach, chebyshev, fail, ge, headingToward, isRegExp, itemOptions, ok, pickByName, planning, runPlanning, sameTile, toRegex }, enumerable: false });
 
 // The methods of PlayerActions, by group and topic (docs/player-sdk.md, "Where the code lives").
 require("./Install.PlayerSdk").register("Actions", PlayerActions);
