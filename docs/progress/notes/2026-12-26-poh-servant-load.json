@@ -1,0 +1,9 @@
+{
+  "item": "Skills/Construction",
+  "note": "2026-12-26, branch cursor/poh-servant-load-wander-ace1: house entry places the hired servant on a random open tile of a built room, including the basement and the upper floor. The pick chooses a room and then a tile of that room. Call Servant still brings the servant to the player. Wander radius is the house width, and wander stays inside the house on the current floor. Live captures: rsprox 702, 2296 and 2930. Stair use was not seen in a recording. Tests: poh-servant-load, poh-servants-dialogue. Task statuses unchanged.",
+  "implementedIn": [
+    "server/plugins/skills/construction/Servants.Construction.js",
+    "server/tests/poh-servant-load.test.cjs",
+    "docs/construction.md"
+  ]
+}

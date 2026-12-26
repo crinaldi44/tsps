@@ -5,7 +5,7 @@
  * servant's work in the house. Each servant speaks its own lines (data/servants.json); where a
  * servant has no line for a situation, the flow goes on without one.
  */
-const { api, PluginManager, World, Item, Skill, Bank, ItemDefinition, PathFinder, NpcIdentifiers: Npcs, ItemIdentifiers: Items,
+const { api, PluginManager, World, Item, Skill, Bank, ItemDefinition, PathFinder, Location, RegionManager, NpcIdentifiers: Npcs, ItemIdentifiers: Items,
   DialogueChainBuilder, NpcDialogue, PlayerDialogue, StatementDialogue, ActionDialogue, EndDialogue } = require("./Core.Construction");
 const Data = require("./Data.Construction");
 const Ids = require("./Ids.Construction");
@@ -176,14 +176,71 @@ function removeNpc(runtime) {
   runtime.house.leave(npc, false);
   PluginManager.removeNpc(npc);
 }
+/** Built rooms of the house, one entry each. The house has at most 8x8 rooms on three floors. */
+function builtRooms(house) {
+  const found = [];
+  const floors = house?.save?.rooms;
+  if (!Array.isArray(floors)) return found;
+  for (let plane = 0; plane < floors.length; plane++) {
+    const floor = floors[plane];
+    if (!Array.isArray(floor)) continue;
+    for (let x = 0; x < floor.length; x++) {
+      const column = floor[x];
+      if (!Array.isArray(column)) continue;
+      for (let y = 0; y < column.length; y++) if (column[y]) found.push({ x, y, plane });
+    }
+  }
+  return found;
+}
+/**
+ * House entry: a built room, then one tile of that room. Blocked tiles are retried a fixed
+ * number of times. The house tiles are not listed.
+ */
+const LOAD_TILE_TRIES = 24;
+function loadTile(player, house) {
+  if (!house?.allocation || typeof house.roomCorner !== "function") return player.getLocation();
+  const rooms = builtRooms(house);
+  if (!rooms.length) return player.getLocation();
+  for (let attempt = 0; attempt < LOAD_TILE_TRIES; attempt++) {
+    const room = rooms[Math.floor(Math.random() * rooms.length)];
+    const corner = house.roomCorner(room);
+    const tile = new Location(corner.getX() + Math.floor(Math.random() * 8), corner.getY() + Math.floor(Math.random() * 8), corner.getZ());
+    if (!RegionManager.blocked(tile, house)) return tile;
+  }
+  return player.getLocation();
+}
+/**
+ * Wander radius is the house width, so the spawn tile does not cap how far the servant walks.
+ * Destinations stay inside the house grid on the spawn floor.
+ */
+function roamHouse(npc, house, plane) {
+  const coordinator = npc?.getMovementCoordinator?.();
+  if (!coordinator || !house?.allocation || !house.gridSize || typeof house.roomCorner !== "function") return;
+  const span = house.gridSize * 8;
+  const corner = house.roomCorner({ x: 0, y: 0, plane });
+  coordinator.setRadius(span);
+  coordinator.setWanderBounds({
+    minX: corner.getX(), minY: corner.getY(),
+    maxX: corner.getX() + span - 1, maxY: corner.getY() + span - 1,
+  });
+}
+/** Wander from this tile, including after a call or a move that can change floor. */
+function wanderFrom(npc, house, location) {
+  if (!npc || !location) return;
+  const at = typeof location.clone === "function" ? location.clone() : new Location(location.x, location.y, location.z);
+  npc.setSpawnPosition?.(at);
+  roamHouse(npc, house, at.z);
+}
 function spawn(player, runtime, location = player.getLocation()) {
   if (runtime.npc || runtime.absent || runtime.due !== undefined || !definition(runtime.house.save)) return;
   // Spawn the hired servant's own id. A saved Demon butler outfit is a transformation, so clearing it returns to 229.
-  const npc = PluginManager.spawnNpc({ id: definition(runtime.house.save).id, x: location.x, y: location.y, z: location.z, wanderRadius: 0 });
+  const span = runtime.house.gridSize ? runtime.house.gridSize * 8 : 0;
+  const npc = PluginManager.spawnNpc({ id: definition(runtime.house.save).id, x: location.x, y: location.y, z: location.z, wanderRadius: span });
   if (!npc) return;
   if (butlerOutfit(player, runtime.house.save)) npc.setNpcTransformationId(DEMON_BUTLER_OUTFIT);
   runtime.npc = npc;
   runtime.house.enter(npc);
+  wanderFrom(npc, runtime.house, location);
 }
 function cargoBank(player, id, meta) {
   const banks = player.getBanks().slice(0, Bank.BANK_SEARCH_TAB_INDEX).filter(Boolean);
@@ -230,7 +287,7 @@ function enterServantHouse(player, house) {
   if (old?.house === house) return;
   const runtime = { house, absent: !hasServantBeds(house.save) };
   runtimes.set(player, runtime);
-  spawn(player, runtime);
+  spawn(player, runtime, loadTile(player, house));
 }
 function callServant(player) {
   const runtime = ownerContext(player);
@@ -243,6 +300,7 @@ function callServant(player) {
   if (!runtime.npc) return;
   runtime.npc.getMovementQueue().reset();
   runtime.npc.moveTo(player.getLocation().clone());
+  wanderFrom(runtime.npc, runtime.house, player.getLocation());
   ownerTalk(player, runtime, true);
 }
 /**
@@ -602,7 +660,9 @@ function greetGuests(player, runtime) {
   if (!present(player, runtime)) return;
   runtime.house.save.servant.greet = true;
   runtime.npc.setFollowing(null);
-  runtime.npc.moveTo(runtime.house.getEntryLocation());
+  const entry = runtime.house.getEntryLocation();
+  runtime.npc.moveTo(entry);
+  wanderFrom(runtime.npc, runtime.house, entry);
   persist(player);
 }
 function bankMenu(player, runtime) {
@@ -889,6 +949,7 @@ function processServant(player) {
     else {
       runtime.npc.getMovementQueue().reset();
       runtime.npc.moveTo(player.getLocation().clone());
+      wanderFrom(runtime.npc, runtime.house, player.getLocation());
       offerMeal(player, runtime, meal);
     }
   }
