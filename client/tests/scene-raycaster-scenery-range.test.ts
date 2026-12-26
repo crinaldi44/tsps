@@ -99,6 +99,9 @@ test("the 50th tile is picked and the 51st is not, for locs and ground items on 
     }
 });
 
+// A ray through a tile's exact corner may step past it on either side, and starting the walk
+// elsewhere can change which. That only shows at the very edge of the anchor search and none of
+// these fixed-seed rays hit it; a new seed might.
 test("stopping the walk early finds exactly what a full walk cut at 50 tiles finds", () => {
     let seed = 4321;
     const random = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
