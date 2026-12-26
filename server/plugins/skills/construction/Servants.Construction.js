@@ -209,9 +209,15 @@ function loadTile(player, house) {
   }
   return player.getLocation();
 }
+/** Whether this tile is on a built room of the house. */
+function inBuiltRoom(house, location) {
+  const position = house?.getRoomPositionAt?.(location);
+  return Boolean(position && house.getRoom(position));
+}
 /**
  * Wander radius is the house width, so the spawn tile does not cap how far the servant walks.
- * Destinations stay inside the house grid on the spawn floor.
+ * Destinations and wander steps stay on built rooms of the spawn floor. The house grid alone
+ * would let a garden walk out onto the unbuilt filler.
  */
 function roamHouse(npc, house, plane) {
   const coordinator = npc?.getMovementCoordinator?.();
@@ -223,6 +229,21 @@ function roamHouse(npc, house, plane) {
     minX: corner.getX(), minY: corner.getY(),
     maxX: corner.getX() + span - 1, maxY: corner.getY() + span - 1,
   });
+  coordinator.setWanderTile((x, y, z) => z === plane && inBuiltRoom(house, { x, y, z }));
+}
+/**
+ * A room edit can leave the servant on a removed tile: blocked upstairs or in the basement,
+ * open filler on the ground floor. Put them back on a load tile.
+ */
+function keepServantInHouse(player, runtime) {
+  const npc = runtime.npc;
+  if (!npc || !runtime.house?.allocation || typeof runtime.house.getRoomPositionAt !== "function") return;
+  const at = npc.getLocation();
+  if (inBuiltRoom(runtime.house, at) && !RegionManager.blocked(at, runtime.house)) return;
+  const tile = loadTile(player, runtime.house);
+  npc.getMovementQueue().reset();
+  npc.moveTo(typeof tile.clone === "function" ? tile.clone() : tile);
+  wanderFrom(npc, runtime.house, tile);
 }
 /** Wander from this tile, including after a call or a move that can change floor. */
 function wanderFrom(npc, house, location) {
@@ -939,6 +960,7 @@ function processServant(player) {
     return;
   }
   if (runtime.absent) return; // A replaced bed takes effect on the next house entry.
+  keepServantInHouse(player, runtime);
   const cycle = World.getProcessCycle();
   if (runtime.due !== undefined && cycle >= runtime.due) returnFromErrand(player, runtime);
   if (runtime.due !== undefined) return;

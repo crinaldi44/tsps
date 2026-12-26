@@ -11,6 +11,7 @@ const { CachePipeline } = require("../dist/game/cache/CachePipeline");
 const { PluginManager: PM } = require("../dist/plugins/PluginManager");
 const { Player } = require("../dist/game/entity/impl/player/Player");
 const { PlayerSession } = require("../dist/net/PlayerSession");
+const { NPCMovementCoordinator } = require("../dist/game/entity/impl/npc/NPCMovementCoordinator");
 
 let core, House, Instance, Servants;
 before(async () => {
@@ -155,4 +156,58 @@ test("calling the servant places them on the player and wander continues from th
   assert.equal(npc.getSpawnPosition().getY(), playerAt.getY());
   assert.equal(npc.getSpawnPosition().getZ(), playerAt.getZ());
   assert.equal(npc.getMovementCoordinator().getRadius(), house.gridSize * 8);
+});
+
+function gardenSave() {
+  const save = servantSave();
+  // A garden on the edge of the built rooms, with unbuilt filler beside it.
+  save.rooms[1][2][4] = { roomKey: "GARDEN", rotation: 0, furniture: { CENTERPIECE: "EXIT_PORTAL" } };
+  return save;
+}
+
+function gardenHouse(t) {
+  const owner = player(t);
+  owner.setAttribute("construction:house", gardenSave());
+  t.after(() => House.releaseHouse(owner, true));
+  t.mock.method(House, "saveHouse", () => {});
+  return { owner, house: enter(t, owner) };
+}
+
+test("a wandering servant stays in built rooms of a house with a garden", (t) => {
+  const previous = NPCMovementCoordinator.WANDER_CHANCE;
+  NPCMovementCoordinator.WANDER_CHANCE = 1;
+  t.after(() => { NPCMovementCoordinator.WANDER_CHANCE = previous; });
+  const { house } = gardenHouse(t);
+  const npc = servantOf(house);
+  const seen = new Set();
+  let before = npc.getLocation().clone();
+  for (let tick = 0; tick < 400; tick++) {
+    core.World.process();
+    const at = npc.getLocation().clone();
+    seen.add(`${at.getX()},${at.getY()},${at.getZ()}`);
+    assert.equal(inBuiltRoom(house, at), true, `tick ${tick} left a built room at ${at.getX()},${at.getY()},${at.getZ()}`);
+    assert.equal(core.RegionManager.blocked(at, house), false);
+    const stepped = Math.max(Math.abs(at.getX() - before.getX()), Math.abs(at.getY() - before.getY()));
+    assert.equal(at.getZ(), before.getZ());
+    assert.ok(stepped <= 1, `tick ${tick} jumped ${stepped} tiles`);
+    before = at;
+  }
+  assert.ok(seen.size > 1, "the servant walked");
+});
+
+test("removing the room the servant stands in puts them back in a built room", (t) => {
+  const { owner, house } = servantHouse(t);
+  const npc = servantOf(house);
+  const upstairs = builtRooms(house).find(room => room.plane === 2);
+  assert.ok(upstairs);
+  const corner = house.roomCorner(upstairs);
+  const offset = openOffset(house, upstairs);
+  npc.moveTo(new core.Location(corner.getX() + offset.dx, corner.getY() + offset.dy, 2));
+  house.removeRoom(upstairs);
+  assert.equal(house.rebuild(owner, true), true);
+  core.World.process();
+  const at = npc.getLocation();
+  assert.equal(npc.isRegistered(), true);
+  assert.equal(inBuiltRoom(house, at), true);
+  assert.equal(core.RegionManager.blocked(at, house), false);
 });

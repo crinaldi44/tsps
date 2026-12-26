@@ -1309,9 +1309,11 @@ When the owner enters, the hired servant appears on a random open tile of a buil
 including the basement and the upper floor. The pick chooses a built room and then a tile
 of that room, and retries a blocked tile a fixed number of times. The house tiles are not
 listed. Call Servant still brings the servant to the player. After that the servant wanders
-with a radius equal to the house width, so the spawn tile does not cap how far they walk,
-and wander destinations stay inside the house grid on the current floor. No recording
-shows a servant using the stairs while watched, so wandering stays on one floor.
+with a radius equal to the house width, so the spawn tile does not cap how far they walk.
+Wander destinations and wander steps stay on built rooms of the current floor, so a garden
+does not open onto the unbuilt filler. A servant left outside a built room, or on a blocked
+tile after a room is removed, is placed on a load tile again. No recording shows a servant
+using the stairs while watched, so wandering stays on one floor.
 
 `Servants` speaks each servant's own lines, kept in `data/servants.json` by the cache name of
 the NPC (`poh_servant_dogsbody` Rick, `_waiter_woman` Maid, `_cook_woman` Cook,
